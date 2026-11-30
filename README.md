@@ -131,7 +131,8 @@ A person's data is `starboard-entries`: the entries of messages they wrote. Dele
 entries and lists their posts for the bot to delete. Moderator decisions on a message belong to the server and stay. A
 guild's data is `starboard-settings`, `starboard-emojis`, `starboard-tiers`, `starboard-entries`,
 `starboard-message-flags` and `starboard-post-deletions`, the posts the bot still has to delete there. The hub removes
-all of it with the guild's data, and in the 30-day clean-up. The hub clears a claim, its go-ahead to send a post, that
+all of it with the guild's data and in the 30-day clean-up, except that `starboard-post-deletions` stays while the bot
+is in the guild, so that it can finish deleting those posts. The hub clears a claim, its go-ahead to send a post, that
 no post confirmed within a day.
 
 ## Development

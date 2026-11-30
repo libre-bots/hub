@@ -179,11 +179,16 @@ func TestCountsAndDeletesAGuild(t *testing.T) {
 
 	deleted, err := p.DeleteGuildData(ctx, &hubv1.DeleteGuildDataRequest{GuildId: testGuild})
 	require.NoError(t, err)
+	delete(want, "starboard-post-deletions")
 	require.Equal(t, want, categories(deleted.Deleted))
 
-	for _, table := range []string{"starboard_settings", "starboard_emojis", "starboard_tiers", "starboard_entries", "starboard_message_flags", "starboard_post_deletions"} {
+	for _, table := range []string{"starboard_settings", "starboard_emojis", "starboard_tiers", "starboard_entries", "starboard_message_flags"} {
 		require.Zero(t, rowCount(t, env, table, testGuild), table)
 	}
+	counted, err = p.CountGuildData(ctx, &hubv1.CountGuildDataRequest{GuildId: testGuild})
+	require.NoError(t, err)
+	require.Equal(t, map[string]uint64{"starboard-post-deletions": 3}, categories(counted.Categories))
+
 	want["starboard-post-deletions"] = 1
 	counted, err = p.CountGuildData(ctx, &hubv1.CountGuildDataRequest{GuildId: gid(2)})
 	require.NoError(t, err)
@@ -192,6 +197,23 @@ func TestCountsAndDeletesAGuild(t *testing.T) {
 	deleted, err = p.DeleteGuildData(ctx, &hubv1.DeleteGuildDataRequest{GuildId: testGuild})
 	require.NoError(t, err)
 	require.Empty(t, deleted.Deleted)
+}
+
+func TestDeletingAGuildLeavesTheBotThePostsItStillHasToDelete(t *testing.T) {
+	_, c, env := setup(t)
+	p := privacyClient(t, env)
+	ctx := context.Background()
+	post(t, c, 1)
+	_, err := p.DeleteUserData(ctx, &hubv1.DeleteUserDataRequest{UserId: testAuthor})
+	require.NoError(t, err)
+
+	_, err = p.DeleteGuildData(ctx, &hubv1.DeleteGuildDataRequest{GuildId: testGuild})
+	require.NoError(t, err)
+
+	taken, err := c.TakePostsToDelete(ctx, &starboardv1.TakePostsToDeleteRequest{Shards: &hubv1.ShardSet{ShardIds: []uint32{0}, ShardCount: 1}})
+	require.NoError(t, err)
+	require.Len(t, taken.Posts, 1)
+	require.Equal(t, postOf(1).MessageId, taken.Posts[0].MessageId)
 }
 
 func TestTheCleanUpRemovesALeftGuildsStarboard(t *testing.T) {

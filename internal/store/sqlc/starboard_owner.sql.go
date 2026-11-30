@@ -117,11 +117,21 @@ func (q *Queries) DeleteStarboardGuildMessageFlags(ctx context.Context, guildID 
 }
 
 const deleteStarboardGuildPostDeletions = `-- name: DeleteStarboardGuildPostDeletions :execrows
-DELETE FROM starboard_post_deletions WHERE guild_id = $1
+DELETE FROM starboard_post_deletions d
+WHERE d.guild_id = $1
+    AND NOT EXISTS (
+        SELECT 1 FROM guilds g
+        WHERE g.bot = $2 AND g.guild_id = d.guild_id AND g.left_at IS NULL
+    )
 `
 
-func (q *Queries) DeleteStarboardGuildPostDeletions(ctx context.Context, guildID int64) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteStarboardGuildPostDeletions, guildID)
+type DeleteStarboardGuildPostDeletionsParams struct {
+	GuildID int64
+	Bot     string
+}
+
+func (q *Queries) DeleteStarboardGuildPostDeletions(ctx context.Context, arg DeleteStarboardGuildPostDeletionsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteStarboardGuildPostDeletions, arg.GuildID, arg.Bot)
 	if err != nil {
 		return 0, err
 	}

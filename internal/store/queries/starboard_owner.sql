@@ -50,4 +50,9 @@ DELETE FROM starboard_message_flags WHERE guild_id = sqlc.arg(guild_id);
 DELETE FROM starboard_entries WHERE guild_id = sqlc.arg(guild_id);
 
 -- name: DeleteStarboardGuildPostDeletions :execrows
-DELETE FROM starboard_post_deletions WHERE guild_id = sqlc.arg(guild_id);
+DELETE FROM starboard_post_deletions d
+WHERE d.guild_id = sqlc.arg(guild_id)
+    AND NOT EXISTS (
+        SELECT 1 FROM guilds g
+        WHERE g.bot = sqlc.arg(bot) AND g.guild_id = d.guild_id AND g.left_at IS NULL
+    );

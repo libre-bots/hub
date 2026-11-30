@@ -105,7 +105,8 @@ func (o *Owner) DeleteGuild(ctx context.Context, guildID uint64) ([]server.Categ
 		if entryCount, err = q.DeleteStarboardGuildEntries(ctx, id); err != nil {
 			return fmt.Errorf("delete entries: %w", err)
 		}
-		if deletions, err = q.DeleteStarboardGuildPostDeletions(ctx, id); err != nil {
+		// While the bot is in the guild it can still delete these posts, so the rows stay for it.
+		if deletions, err = q.DeleteStarboardGuildPostDeletions(ctx, sqlc.DeleteStarboardGuildPostDeletionsParams{GuildID: id, Bot: Bot}); err != nil {
 			return fmt.Errorf("delete post deletions: %w", err)
 		}
 		return nil
