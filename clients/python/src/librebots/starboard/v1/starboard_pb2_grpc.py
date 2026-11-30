@@ -26,7 +26,9 @@ if _version_not_supported:
 
 
 class StarboardServiceStub:
-    """Missing associated documentation comment in .proto file."""
+    """The starboard bot's configuration and entries. Only the bot named starboard in HUB_BOT_TOKENS may call it; others get
+    PERMISSION_DENIED.
+    """
 
     def __init__(self, channel):
         """Constructor.
@@ -97,7 +99,9 @@ class StarboardServiceStub:
 
 
 class StarboardServiceServicer:
-    """Missing associated documentation comment in .proto file."""
+    """The starboard bot's configuration and entries. Only the bot named starboard in HUB_BOT_TOKENS may call it; others get
+    PERMISSION_DENIED.
+    """
 
     def GetConfig(self, request, context):
         """Returns the configuration of the guild; the config is absent when the guild has none.
@@ -156,7 +160,7 @@ class StarboardServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def ConfirmPost(self, request, context):
-        """Confirms that the claimed post was sent and returns the latest counts; kept is false when the claim was lost, or cleared a day after it was made, and the bot must delete the post. A report during the claim only stores counts, so the bot reports again when the returned counts differ from the ones the post was built with.
+        """Confirms that the claimed post was sent and returns the latest counts; kept is false when the claim was lost, or cleared a day after it was made, and the bot must delete the post; a repeated call with the confirmed post returns kept true. A report during the claim only stores counts, so the bot reports again when the returned counts differ from the ones the post was built with.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -255,7 +259,9 @@ def add_StarboardServiceServicer_to_server(servicer, server):
 
  # This class is part of an EXPERIMENTAL API.
 class StarboardService:
-    """Missing associated documentation comment in .proto file."""
+    """The starboard bot's configuration and entries. Only the bot named starboard in HUB_BOT_TOKENS may call it; others get
+    PERMISSION_DENIED.
+    """
 
     @staticmethod
     def GetConfig(request,

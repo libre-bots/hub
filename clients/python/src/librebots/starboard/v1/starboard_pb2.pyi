@@ -82,7 +82,8 @@ class _NameStyleEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_NameStyle.V
     NAME_STYLE_DISPLAY_NAME: _NameStyle.ValueType  # 2
     NAME_STYLE_USERNAME: _NameStyle.ValueType  # 3
 
-class NameStyle(_NameStyle, metaclass=_NameStyleEnumTypeWrapper): ...
+class NameStyle(_NameStyle, metaclass=_NameStyleEnumTypeWrapper):
+    """Which of the author's names the post shows."""
 
 NAME_STYLE_UNSPECIFIED: NameStyle.ValueType  # 0
 NAME_STYLE_NICKNAME: NameStyle.ValueType  # 1
@@ -122,7 +123,8 @@ class _PostStyleEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_PostStyle.V
     POST_STYLE_FORWARD: _PostStyle.ValueType  # 2
     """A Discord forward of the original followed by a count message."""
 
-class PostStyle(_PostStyle, metaclass=_PostStyleEnumTypeWrapper): ...
+class PostStyle(_PostStyle, metaclass=_PostStyleEnumTypeWrapper):
+    """How a message is posted to a board."""
 
 POST_STYLE_UNSPECIFIED: PostStyle.ValueType  # 0
 POST_STYLE_COPY: PostStyle.ValueType  # 1
@@ -141,7 +143,8 @@ class _EmojiKindEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_EmojiKind.V
     EMOJI_KIND_UP: _EmojiKind.ValueType  # 1
     EMOJI_KIND_DOWN: _EmojiKind.ValueType  # 2
 
-class EmojiKind(_EmojiKind, metaclass=_EmojiKindEnumTypeWrapper): ...
+class EmojiKind(_EmojiKind, metaclass=_EmojiKindEnumTypeWrapper):
+    """Whether a board emoji counts for or against a message."""
 
 EMOJI_KIND_UNSPECIFIED: EmojiKind.ValueType  # 0
 EMOJI_KIND_UP: EmojiKind.ValueType  # 1
@@ -156,17 +159,20 @@ class _EntryStateEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_EntryState
     DESCRIPTOR: _descriptor.EnumDescriptor
     ENTRY_STATE_UNSPECIFIED: _EntryState.ValueType  # 0
     ENTRY_STATE_CLAIMED: _EntryState.ValueType  # 1
-    """A process was told to post; the claim expires after 60 seconds."""
+    """A process was told to post; another report may take the claim over after 60 seconds, and the hub clears it a day after it was made."""
     ENTRY_STATE_POSTED: _EntryState.ValueType  # 2
+    """The post is on the board."""
     ENTRY_STATE_OFF: _EntryState.ValueType  # 3
     """Not on a board now; the counts keep updating."""
 
-class EntryState(_EntryState, metaclass=_EntryStateEnumTypeWrapper): ...
+class EntryState(_EntryState, metaclass=_EntryStateEnumTypeWrapper):
+    """Where a message stands on its board."""
 
 ENTRY_STATE_UNSPECIFIED: EntryState.ValueType  # 0
 ENTRY_STATE_CLAIMED: EntryState.ValueType  # 1
-"""A process was told to post; the claim expires after 60 seconds."""
+"""A process was told to post; another report may take the claim over after 60 seconds, and the hub clears it a day after it was made."""
 ENTRY_STATE_POSTED: EntryState.ValueType  # 2
+"""The post is on the board."""
 ENTRY_STATE_OFF: EntryState.ValueType  # 3
 """Not on a board now; the counts keep updating."""
 Global___EntryState: _TypeAlias = EntryState  # noqa: Y015
@@ -199,6 +205,8 @@ Global___Action: _TypeAlias = Action  # noqa: Y015
 
 @_typing.final
 class Settings(_message.Message):
+    """The starboard settings of a guild."""
+
     DESCRIPTOR: _descriptor.Descriptor
 
     GUILD_ID_FIELD_NUMBER: _builtins.int
@@ -224,6 +232,7 @@ class Settings(_message.Message):
     MAX_IMAGES_FIELD_NUMBER: _builtins.int
     MAX_EMBEDS_FIELD_NUMBER: _builtins.int
     guild_id: _builtins.int
+    """The guild the settings belong to."""
     enabled: _builtins.bool
     """Whether the guild has a starboard at all."""
     channel_id: _builtins.int
@@ -237,21 +246,29 @@ class Settings(_message.Message):
     filter_bots: _builtins.bool
     """Whether messages from bots cannot be starred."""
     react_on_post: Global___ReactOnPost.ValueType
+    """Which reactions the bot adds to its own post."""
     sync_edits: _builtins.bool
     """Whether edits to the original update the post (copy style only)."""
     sync_deletes: _builtins.bool
     """Whether deleting the original deletes the post."""
     on_post_deleted: Global___OnPostDeleted.ValueType
+    """What happens when someone deletes a post by hand."""
     name_style: Global___NameStyle.ValueType
+    """Which of the author's names the post shows."""
     mention_author: _builtins.bool
+    """Whether the post mentions the author, without a ping, instead of naming them."""
     show_avatar: _builtins.bool
+    """Whether the post shows the author's avatar (copy style only)."""
     show_reply: _builtins.bool
     """Whether the replied-to message is shown as a snippet."""
     reupload_attachments: _builtins.bool
     """Whether attachments are uploaded again (copy style only)."""
     jump_link: Global___JumpLink.ValueType
+    """How the post links to the original message."""
     links_as_text: _builtins.bool
+    """Whether links in the original are shown as plain text in the post (copy style only)."""
     post_style: Global___PostStyle.ValueType
+    """How messages are posted to the board."""
     max_content: _builtins.int
     """Content length limit of a copy, 1 to 4000."""
     max_images: _builtins.int
@@ -296,6 +313,8 @@ Global___Settings: _TypeAlias = Settings  # noqa: Y015
 
 @_typing.final
 class Emoji(_message.Message):
+    """An emoji; exactly one of unicode and custom_id is set."""
+
     DESCRIPTOR: _descriptor.Descriptor
 
     UNICODE_FIELD_NUMBER: _builtins.int
@@ -322,13 +341,18 @@ Global___Emoji: _TypeAlias = Emoji  # noqa: Y015
 
 @_typing.final
 class BoardEmoji(_message.Message):
+    """An emoji that counts reactions on a message."""
+
     DESCRIPTOR: _descriptor.Descriptor
 
     EMOJI_FIELD_NUMBER: _builtins.int
     KIND_FIELD_NUMBER: _builtins.int
     kind: Global___EmojiKind.ValueType
+    """Whether its reactions count up or down."""
     @_builtins.property
-    def emoji(self) -> Global___Emoji: ...
+    def emoji(self) -> Global___Emoji:
+        """The emoji itself."""
+
     def __init__(
         self,
         *,
@@ -353,10 +377,13 @@ class Tier(_message.Message):
     EMOJI_FIELD_NUMBER: _builtins.int
     COLOR_FIELD_NUMBER: _builtins.int
     threshold: _builtins.int
+    """The count from which the tier applies, at least 1; unique within a guild."""
     color: _builtins.int
-    """Accent colour as 0xRRGGBB."""
+    """Accent colour as 0xRRGGBB; absent when the tier sets only the emoji."""
     @_builtins.property
-    def emoji(self) -> Global___Emoji: ...
+    def emoji(self) -> Global___Emoji:
+        """The emoji the post shows with the count; absent when the tier sets only the colour."""
+
     def __init__(
         self,
         *,
@@ -381,17 +408,25 @@ Global___Tier: _TypeAlias = Tier  # noqa: Y015
 
 @_typing.final
 class Config(_message.Message):
+    """The whole starboard configuration of a guild."""
+
     DESCRIPTOR: _descriptor.Descriptor
 
     SETTINGS_FIELD_NUMBER: _builtins.int
     EMOJIS_FIELD_NUMBER: _builtins.int
     TIERS_FIELD_NUMBER: _builtins.int
     @_builtins.property
-    def settings(self) -> Global___Settings: ...
+    def settings(self) -> Global___Settings:
+        """Always set."""
+
     @_builtins.property
-    def emojis(self) -> _containers.RepeatedCompositeFieldContainer[Global___BoardEmoji]: ...
+    def emojis(self) -> _containers.RepeatedCompositeFieldContainer[Global___BoardEmoji]:
+        """The board emojis in order; empty when the guild set none."""
+
     @_builtins.property
-    def tiers(self) -> _containers.RepeatedCompositeFieldContainer[Global___Tier]: ...
+    def tiers(self) -> _containers.RepeatedCompositeFieldContainer[Global___Tier]:
+        """The display tiers by threshold; empty when the guild set none."""
+
     def __init__(
         self,
         *,
@@ -417,7 +452,9 @@ class Post(_message.Message):
     MESSAGE_ID_FIELD_NUMBER: _builtins.int
     COUNT_MESSAGE_ID_FIELD_NUMBER: _builtins.int
     channel_id: _builtins.int
+    """The board channel the post is in."""
     message_id: _builtins.int
+    """The post's message; the forward in the forward style."""
     count_message_id: _builtins.int
     """The count message of the forward style; 0 in the copy style."""
     def __init__(
@@ -471,6 +508,8 @@ Global___MessageFlags: _TypeAlias = MessageFlags  # noqa: Y015
 
 @_typing.final
 class Entry(_message.Message):
+    """A message that reached a board; it is kept after that."""
+
     DESCRIPTOR: _descriptor.Descriptor
 
     GUILD_ID_FIELD_NUMBER: _builtins.int
@@ -485,13 +524,21 @@ class Entry(_message.Message):
     ORIGINAL_DELETED_FIELD_NUMBER: _builtins.int
     FLAGS_FIELD_NUMBER: _builtins.int
     guild_id: _builtins.int
+    """The guild of the original message."""
     message_id: _builtins.int
+    """The original message."""
     channel_id: _builtins.int
+    """The channel of the original message."""
     author_id: _builtins.int
+    """The author of the original message."""
     upvotes: _builtins.int
+    """The latest upvote count the bot reported."""
     downvotes: _builtins.int
+    """The latest downvote count the bot reported."""
     board_channel_id: _builtins.int
+    """The board channel the message was last claimed for."""
     state: Global___EntryState.ValueType
+    """Where the message stands on its board."""
     original_deleted: _builtins.bool
     """The original was deleted and its post stayed; the counts no longer change."""
     @_builtins.property
@@ -499,7 +546,9 @@ class Entry(_message.Message):
         """Absent while the message has no post."""
 
     @_builtins.property
-    def flags(self) -> Global___MessageFlags: ...
+    def flags(self) -> Global___MessageFlags:
+        """The moderator decisions; all false when there are none."""
+
     def __init__(
         self,
         *,
@@ -529,6 +578,7 @@ class GetConfigRequest(_message.Message):
 
     GUILD_ID_FIELD_NUMBER: _builtins.int
     guild_id: _builtins.int
+    """The guild whose config is returned."""
     def __init__(
         self,
         *,
@@ -570,7 +620,9 @@ class WatchConfigRequest(_message.Message):
 
     SHARDS_FIELD_NUMBER: _builtins.int
     @_builtins.property
-    def shards(self) -> _shards_pb2.ShardSet: ...
+    def shards(self) -> _shards_pb2.ShardSet:
+        """The shards of the calling process; only guilds on them are sent."""
+
     def __init__(
         self,
         *,
@@ -648,7 +700,9 @@ class UpdateSettingsResponse(_message.Message):
 
     CONFIG_FIELD_NUMBER: _builtins.int
     @_builtins.property
-    def config(self) -> Global___Config: ...
+    def config(self) -> Global___Config:
+        """The guild's config after the change."""
+
     def __init__(
         self,
         *,
@@ -670,11 +724,12 @@ class SetEmojisRequest(_message.Message):
     SCOPE_FIELD_NUMBER: _builtins.int
     EMOJIS_FIELD_NUMBER: _builtins.int
     guild_id: _builtins.int
+    """The guild whose emojis are replaced."""
     scope: _builtins.int
     """0 for the guild's base settings; overrides use their id from stage 2."""
     @_builtins.property
     def emojis(self) -> _containers.RepeatedCompositeFieldContainer[Global___BoardEmoji]:
-        """At most 10."""
+        """The new emojis in order, at most 10; empty removes them all."""
 
     def __init__(
         self,
@@ -697,7 +752,9 @@ class SetEmojisResponse(_message.Message):
 
     CONFIG_FIELD_NUMBER: _builtins.int
     @_builtins.property
-    def config(self) -> Global___Config: ...
+    def config(self) -> Global___Config:
+        """The guild's config after the change."""
+
     def __init__(
         self,
         *,
@@ -719,11 +776,12 @@ class SetTiersRequest(_message.Message):
     SCOPE_FIELD_NUMBER: _builtins.int
     TIERS_FIELD_NUMBER: _builtins.int
     guild_id: _builtins.int
+    """The guild whose tiers are replaced."""
     scope: _builtins.int
     """0 for the guild's base settings; overrides use their id from stage 2."""
     @_builtins.property
     def tiers(self) -> _containers.RepeatedCompositeFieldContainer[Global___Tier]:
-        """At most 10."""
+        """The new tiers, at most 10; empty removes them all."""
 
     def __init__(
         self,
@@ -746,7 +804,9 @@ class SetTiersResponse(_message.Message):
 
     CONFIG_FIELD_NUMBER: _builtins.int
     @_builtins.property
-    def config(self) -> Global___Config: ...
+    def config(self) -> Global___Config:
+        """The guild's config after the change."""
+
     def __init__(
         self,
         *,
@@ -768,6 +828,7 @@ class ResetSettingsRequest(_message.Message):
     SCOPE_FIELD_NUMBER: _builtins.int
     FIELDS_FIELD_NUMBER: _builtins.int
     guild_id: _builtins.int
+    """The guild whose settings are reset."""
     scope: _builtins.int
     """0 for the guild's base settings; overrides use their id from stage 2."""
     @_builtins.property
@@ -818,7 +879,9 @@ class GetEntryRequest(_message.Message):
     GUILD_ID_FIELD_NUMBER: _builtins.int
     MESSAGE_ID_FIELD_NUMBER: _builtins.int
     guild_id: _builtins.int
+    """The guild of the message."""
     message_id: _builtins.int
+    """The original, its post or the post's count message."""
     def __init__(
         self,
         *,
@@ -869,15 +932,21 @@ class ReportStarsRequest(_message.Message):
     REQUIRED_FIELD_NUMBER: _builtins.int
     REMOVE_AT_FIELD_NUMBER: _builtins.int
     guild_id: _builtins.int
+    """The guild of the original message."""
     channel_id: _builtins.int
+    """The channel of the original message."""
     message_id: _builtins.int
+    """The original message."""
     author_id: _builtins.int
+    """The author of the original message."""
     upvotes: _builtins.int
-    """Counts after the bot applied its rules."""
+    """The upvote count after the bot applied its rules."""
     downvotes: _builtins.int
+    """The downvote count after the bot applied its rules."""
     board_channel_id: _builtins.int
     """The board channel that applies to the message."""
     required: _builtins.int
+    """The required count that applies, 1 to 1000."""
     remove_at: _builtins.int
     """The remove_at that applies, required - 1 when the setting is absent."""
     def __init__(
@@ -910,15 +979,16 @@ class ReportStarsResponse(_message.Message):
     CLAIM_TOKEN_FIELD_NUMBER: _builtins.int
     OLD_POST_FIELD_NUMBER: _builtins.int
     action: Global___Action.ValueType
+    """What the bot must do with the post."""
     claim_token: _builtins.int
-    """Set with ACTION_CREATE and ACTION_MOVE; pass it to ConfirmPost."""
+    """Set with ACTION_CREATE and ACTION_MOVE, otherwise 0; pass it to ConfirmPost."""
     @_builtins.property
     def entry(self) -> Global___Entry:
         """The entry after the decision; absent for a message that never reached a board."""
 
     @_builtins.property
     def old_post(self) -> Global___Post:
-        """The post to delete with ACTION_DELETE and ACTION_MOVE; the hub no longer tracks it once it answers, so the bot retries the delete itself."""
+        """The post to delete with ACTION_DELETE and ACTION_MOVE, otherwise absent; the hub no longer tracks it once it answers, so the bot retries the delete itself."""
 
     def __init__(
         self,
@@ -945,8 +1015,11 @@ class ConfirmPostRequest(_message.Message):
     CLAIM_TOKEN_FIELD_NUMBER: _builtins.int
     POST_FIELD_NUMBER: _builtins.int
     guild_id: _builtins.int
+    """The guild of the original message."""
     message_id: _builtins.int
+    """The original message."""
     claim_token: _builtins.int
+    """The token from ReportStars or MarkPostRemoved."""
     @_builtins.property
     def post(self) -> Global___Post:
         """The post that was sent, with the count message's id in the forward style."""
@@ -977,8 +1050,9 @@ class ConfirmPostResponse(_message.Message):
     kept: _builtins.bool
     """False when the claim was lost: delete the post."""
     upvotes: _builtins.int
-    """The latest counts; the bot reports again when they differ from the ones the post was built with."""
+    """The latest upvote count; the bot reports again when the counts differ from the ones the post was built with."""
     downvotes: _builtins.int
+    """The latest downvote count."""
     def __init__(
         self,
         *,
@@ -1002,7 +1076,9 @@ class RemoveEntryRequest(_message.Message):
     MESSAGE_ID_FIELD_NUMBER: _builtins.int
     DELETE_POST_FIELD_NUMBER: _builtins.int
     guild_id: _builtins.int
+    """The guild of the deleted original."""
     message_id: _builtins.int
+    """The deleted original."""
     delete_post: _builtins.bool
     """True when the post is deleted with the original (sync deletes); the entry is then removed."""
     def __init__(
@@ -1050,6 +1126,7 @@ class MarkPostRemovedRequest(_message.Message):
     MESSAGE_ID_FIELD_NUMBER: _builtins.int
     ON_POST_DELETED_FIELD_NUMBER: _builtins.int
     guild_id: _builtins.int
+    """The guild of the post."""
     message_id: _builtins.int
     """The id of the post or of its count message."""
     on_post_deleted: Global___OnPostDeleted.ValueType
@@ -1080,11 +1157,14 @@ class MarkPostRemovedResponse(_message.Message):
     action: Global___Action.ValueType
     """ACTION_CREATE with a claim for a repost, otherwise ACTION_NONE."""
     claim_token: _builtins.int
+    """Set with ACTION_CREATE, otherwise 0; pass it to ConfirmPost."""
     @_builtins.property
-    def entry(self) -> Global___Entry: ...
+    def entry(self) -> Global___Entry:
+        """The entry after the change; absent when the id matched no post."""
+
     @_builtins.property
     def leftover(self) -> Global___Post:
-        """The other message of a forward post, to delete."""
+        """The other message of a forward post, to delete; absent in the copy style."""
 
     def __init__(
         self,
@@ -1108,6 +1188,7 @@ class ListEntriesByAuthorRequest(_message.Message):
 
     AUTHOR_ID_FIELD_NUMBER: _builtins.int
     author_id: _builtins.int
+    """The person whose entries are listed."""
     def __init__(
         self,
         *,
@@ -1127,7 +1208,9 @@ class ListEntriesByAuthorResponse(_message.Message):
 
     ENTRIES_FIELD_NUMBER: _builtins.int
     @_builtins.property
-    def entries(self) -> _containers.RepeatedCompositeFieldContainer[Global___Entry]: ...
+    def entries(self) -> _containers.RepeatedCompositeFieldContainer[Global___Entry]:
+        """Ordered by guild and message id; empty when the person has none."""
+
     def __init__(
         self,
         *,

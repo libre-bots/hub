@@ -36,6 +36,9 @@ const (
 // StarboardServiceClient is the client API for StarboardService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// The starboard bot's configuration and entries. Only the bot named starboard in HUB_BOT_TOKENS may call it; others get
+// PERMISSION_DENIED.
 type StarboardServiceClient interface {
 	// Returns the configuration of the guild; the config is absent when the guild has none.
 	GetConfig(ctx context.Context, in *GetConfigRequest, opts ...grpc.CallOption) (*GetConfigResponse, error)
@@ -53,7 +56,7 @@ type StarboardServiceClient interface {
 	GetEntry(ctx context.Context, in *GetEntryRequest, opts ...grpc.CallOption) (*GetEntryResponse, error)
 	// Sends the bot's own evaluation of a message and returns what the bot must do: nothing, create, update, delete or move the post. The hub decides in one transaction following the entry lifecycle.
 	ReportStars(ctx context.Context, in *ReportStarsRequest, opts ...grpc.CallOption) (*ReportStarsResponse, error)
-	// Confirms that the claimed post was sent and returns the latest counts; kept is false when the claim was lost, or cleared a day after it was made, and the bot must delete the post. A report during the claim only stores counts, so the bot reports again when the returned counts differ from the ones the post was built with.
+	// Confirms that the claimed post was sent and returns the latest counts; kept is false when the claim was lost, or cleared a day after it was made, and the bot must delete the post; a repeated call with the confirmed post returns kept true. A report during the claim only stores counts, so the bot reports again when the returned counts differ from the ones the post was built with.
 	ConfirmPost(ctx context.Context, in *ConfirmPostRequest, opts ...grpc.CallOption) (*ConfirmPostResponse, error)
 	// For a deleted original only. With delete_post it deletes the entry and the message's moderator flags and returns the post to delete; without it the post stays and the counts no longer change.
 	RemoveEntry(ctx context.Context, in *RemoveEntryRequest, opts ...grpc.CallOption) (*RemoveEntryResponse, error)
@@ -203,6 +206,9 @@ func (c *starboardServiceClient) ListEntriesByAuthor(ctx context.Context, in *Li
 // StarboardServiceServer is the server API for StarboardService service.
 // All implementations must embed UnimplementedStarboardServiceServer
 // for forward compatibility.
+//
+// The starboard bot's configuration and entries. Only the bot named starboard in HUB_BOT_TOKENS may call it; others get
+// PERMISSION_DENIED.
 type StarboardServiceServer interface {
 	// Returns the configuration of the guild; the config is absent when the guild has none.
 	GetConfig(context.Context, *GetConfigRequest) (*GetConfigResponse, error)
@@ -220,7 +226,7 @@ type StarboardServiceServer interface {
 	GetEntry(context.Context, *GetEntryRequest) (*GetEntryResponse, error)
 	// Sends the bot's own evaluation of a message and returns what the bot must do: nothing, create, update, delete or move the post. The hub decides in one transaction following the entry lifecycle.
 	ReportStars(context.Context, *ReportStarsRequest) (*ReportStarsResponse, error)
-	// Confirms that the claimed post was sent and returns the latest counts; kept is false when the claim was lost, or cleared a day after it was made, and the bot must delete the post. A report during the claim only stores counts, so the bot reports again when the returned counts differ from the ones the post was built with.
+	// Confirms that the claimed post was sent and returns the latest counts; kept is false when the claim was lost, or cleared a day after it was made, and the bot must delete the post; a repeated call with the confirmed post returns kept true. A report during the claim only stores counts, so the bot reports again when the returned counts differ from the ones the post was built with.
 	ConfirmPost(context.Context, *ConfirmPostRequest) (*ConfirmPostResponse, error)
 	// For a deleted original only. With delete_post it deletes the entry and the message's moderator flags and returns the post to delete; without it the post stays and the counts no longer change.
 	RemoveEntry(context.Context, *RemoveEntryRequest) (*RemoveEntryResponse, error)

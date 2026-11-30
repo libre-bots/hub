@@ -136,6 +136,7 @@ func (OnPostDeleted) EnumDescriptor() ([]byte, []int) {
 	return file_librebots_starboard_v1_starboard_proto_rawDescGZIP(), []int{1}
 }
 
+// Which of the author's names the post shows.
 type NameStyle int32
 
 const (
@@ -241,6 +242,7 @@ func (JumpLink) EnumDescriptor() ([]byte, []int) {
 	return file_librebots_starboard_v1_starboard_proto_rawDescGZIP(), []int{3}
 }
 
+// How a message is posted to a board.
 type PostStyle int32
 
 const (
@@ -292,6 +294,7 @@ func (PostStyle) EnumDescriptor() ([]byte, []int) {
 	return file_librebots_starboard_v1_starboard_proto_rawDescGZIP(), []int{4}
 }
 
+// Whether a board emoji counts for or against a message.
 type EmojiKind int32
 
 const (
@@ -341,13 +344,15 @@ func (EmojiKind) EnumDescriptor() ([]byte, []int) {
 	return file_librebots_starboard_v1_starboard_proto_rawDescGZIP(), []int{5}
 }
 
+// Where a message stands on its board.
 type EntryState int32
 
 const (
 	EntryState_ENTRY_STATE_UNSPECIFIED EntryState = 0
-	// A process was told to post; the claim expires after 60 seconds.
+	// A process was told to post; another report may take the claim over after 60 seconds, and the hub clears it a day after it was made.
 	EntryState_ENTRY_STATE_CLAIMED EntryState = 1
-	EntryState_ENTRY_STATE_POSTED  EntryState = 2
+	// The post is on the board.
+	EntryState_ENTRY_STATE_POSTED EntryState = 2
 	// Not on a board now; the counts keep updating.
 	EntryState_ENTRY_STATE_OFF EntryState = 3
 )
@@ -455,9 +460,11 @@ func (Action) EnumDescriptor() ([]byte, []int) {
 	return file_librebots_starboard_v1_starboard_proto_rawDescGZIP(), []int{7}
 }
 
+// The starboard settings of a guild.
 type Settings struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	GuildId uint64                 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The guild the settings belong to.
+	GuildId uint64 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
 	// Whether the guild has a starboard at all.
 	Enabled bool `protobuf:"varint,2,opt,name=enabled,proto3" json:"enabled,omitempty"`
 	// The board channel; 0 when none is set.
@@ -469,23 +476,31 @@ type Settings struct {
 	// Whether the author's own reactions count.
 	SelfStars bool `protobuf:"varint,6,opt,name=self_stars,json=selfStars,proto3" json:"self_stars,omitempty"`
 	// Whether messages from bots cannot be starred.
-	FilterBots  bool        `protobuf:"varint,7,opt,name=filter_bots,json=filterBots,proto3" json:"filter_bots,omitempty"`
+	FilterBots bool `protobuf:"varint,7,opt,name=filter_bots,json=filterBots,proto3" json:"filter_bots,omitempty"`
+	// Which reactions the bot adds to its own post.
 	ReactOnPost ReactOnPost `protobuf:"varint,8,opt,name=react_on_post,json=reactOnPost,proto3,enum=librebots.starboard.v1.ReactOnPost" json:"react_on_post,omitempty"`
 	// Whether edits to the original update the post (copy style only).
 	SyncEdits bool `protobuf:"varint,9,opt,name=sync_edits,json=syncEdits,proto3" json:"sync_edits,omitempty"`
 	// Whether deleting the original deletes the post.
-	SyncDeletes   bool          `protobuf:"varint,10,opt,name=sync_deletes,json=syncDeletes,proto3" json:"sync_deletes,omitempty"`
+	SyncDeletes bool `protobuf:"varint,10,opt,name=sync_deletes,json=syncDeletes,proto3" json:"sync_deletes,omitempty"`
+	// What happens when someone deletes a post by hand.
 	OnPostDeleted OnPostDeleted `protobuf:"varint,11,opt,name=on_post_deleted,json=onPostDeleted,proto3,enum=librebots.starboard.v1.OnPostDeleted" json:"on_post_deleted,omitempty"`
-	NameStyle     NameStyle     `protobuf:"varint,12,opt,name=name_style,json=nameStyle,proto3,enum=librebots.starboard.v1.NameStyle" json:"name_style,omitempty"`
-	MentionAuthor bool          `protobuf:"varint,13,opt,name=mention_author,json=mentionAuthor,proto3" json:"mention_author,omitempty"`
-	ShowAvatar    bool          `protobuf:"varint,14,opt,name=show_avatar,json=showAvatar,proto3" json:"show_avatar,omitempty"`
+	// Which of the author's names the post shows.
+	NameStyle NameStyle `protobuf:"varint,12,opt,name=name_style,json=nameStyle,proto3,enum=librebots.starboard.v1.NameStyle" json:"name_style,omitempty"`
+	// Whether the post mentions the author, without a ping, instead of naming them.
+	MentionAuthor bool `protobuf:"varint,13,opt,name=mention_author,json=mentionAuthor,proto3" json:"mention_author,omitempty"`
+	// Whether the post shows the author's avatar (copy style only).
+	ShowAvatar bool `protobuf:"varint,14,opt,name=show_avatar,json=showAvatar,proto3" json:"show_avatar,omitempty"`
 	// Whether the replied-to message is shown as a snippet.
 	ShowReply bool `protobuf:"varint,15,opt,name=show_reply,json=showReply,proto3" json:"show_reply,omitempty"`
 	// Whether attachments are uploaded again (copy style only).
-	ReuploadAttachments bool      `protobuf:"varint,16,opt,name=reupload_attachments,json=reuploadAttachments,proto3" json:"reupload_attachments,omitempty"`
-	JumpLink            JumpLink  `protobuf:"varint,17,opt,name=jump_link,json=jumpLink,proto3,enum=librebots.starboard.v1.JumpLink" json:"jump_link,omitempty"`
-	LinksAsText         bool      `protobuf:"varint,18,opt,name=links_as_text,json=linksAsText,proto3" json:"links_as_text,omitempty"`
-	PostStyle           PostStyle `protobuf:"varint,19,opt,name=post_style,json=postStyle,proto3,enum=librebots.starboard.v1.PostStyle" json:"post_style,omitempty"`
+	ReuploadAttachments bool `protobuf:"varint,16,opt,name=reupload_attachments,json=reuploadAttachments,proto3" json:"reupload_attachments,omitempty"`
+	// How the post links to the original message.
+	JumpLink JumpLink `protobuf:"varint,17,opt,name=jump_link,json=jumpLink,proto3,enum=librebots.starboard.v1.JumpLink" json:"jump_link,omitempty"`
+	// Whether links in the original are shown as plain text in the post (copy style only).
+	LinksAsText bool `protobuf:"varint,18,opt,name=links_as_text,json=linksAsText,proto3" json:"links_as_text,omitempty"`
+	// How messages are posted to the board.
+	PostStyle PostStyle `protobuf:"varint,19,opt,name=post_style,json=postStyle,proto3,enum=librebots.starboard.v1.PostStyle" json:"post_style,omitempty"`
 	// Content length limit of a copy, 1 to 4000.
 	MaxContent uint32 `protobuf:"varint,20,opt,name=max_content,json=maxContent,proto3" json:"max_content,omitempty"`
 	// Image limit of a copy, 0 to 10.
@@ -680,6 +695,7 @@ func (x *Settings) GetMaxEmbeds() uint32 {
 	return 0
 }
 
+// An emoji; exactly one of unicode and custom_id is set.
 type Emoji struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Emoji:
@@ -764,10 +780,13 @@ func (*Emoji_Unicode) isEmoji_Emoji() {}
 
 func (*Emoji_CustomId) isEmoji_Emoji() {}
 
+// An emoji that counts reactions on a message.
 type BoardEmoji struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Emoji         *Emoji                 `protobuf:"bytes,1,opt,name=emoji,proto3" json:"emoji,omitempty"`
-	Kind          EmojiKind              `protobuf:"varint,2,opt,name=kind,proto3,enum=librebots.starboard.v1.EmojiKind" json:"kind,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The emoji itself.
+	Emoji *Emoji `protobuf:"bytes,1,opt,name=emoji,proto3" json:"emoji,omitempty"`
+	// Whether its reactions count up or down.
+	Kind          EmojiKind `protobuf:"varint,2,opt,name=kind,proto3,enum=librebots.starboard.v1.EmojiKind" json:"kind,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -818,10 +837,12 @@ func (x *BoardEmoji) GetKind() EmojiKind {
 
 // A display tier sets the emoji, the accent colour or both; each comes from the highest tier at or below the count that sets it.
 type Tier struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
-	Threshold uint32                 `protobuf:"varint,1,opt,name=threshold,proto3" json:"threshold,omitempty"`
-	Emoji     *Emoji                 `protobuf:"bytes,2,opt,name=emoji,proto3,oneof" json:"emoji,omitempty"`
-	// Accent colour as 0xRRGGBB.
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The count from which the tier applies, at least 1; unique within a guild.
+	Threshold uint32 `protobuf:"varint,1,opt,name=threshold,proto3" json:"threshold,omitempty"`
+	// The emoji the post shows with the count; absent when the tier sets only the colour.
+	Emoji *Emoji `protobuf:"bytes,2,opt,name=emoji,proto3,oneof" json:"emoji,omitempty"`
+	// Accent colour as 0xRRGGBB; absent when the tier sets only the emoji.
 	Color         *uint32 `protobuf:"varint,3,opt,name=color,proto3,oneof" json:"color,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -878,11 +899,15 @@ func (x *Tier) GetColor() uint32 {
 	return 0
 }
 
+// The whole starboard configuration of a guild.
 type Config struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Settings      *Settings              `protobuf:"bytes,1,opt,name=settings,proto3" json:"settings,omitempty"`
-	Emojis        []*BoardEmoji          `protobuf:"bytes,2,rep,name=emojis,proto3" json:"emojis,omitempty"`
-	Tiers         []*Tier                `protobuf:"bytes,3,rep,name=tiers,proto3" json:"tiers,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Always set.
+	Settings *Settings `protobuf:"bytes,1,opt,name=settings,proto3" json:"settings,omitempty"`
+	// The board emojis in order; empty when the guild set none.
+	Emojis []*BoardEmoji `protobuf:"bytes,2,rep,name=emojis,proto3" json:"emojis,omitempty"`
+	// The display tiers by threshold; empty when the guild set none.
+	Tiers         []*Tier `protobuf:"bytes,3,rep,name=tiers,proto3" json:"tiers,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -940,9 +965,11 @@ func (x *Config) GetTiers() []*Tier {
 
 // Where a message is posted.
 type Post struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
-	ChannelId uint64                 `protobuf:"varint,1,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
-	MessageId uint64                 `protobuf:"varint,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The board channel the post is in.
+	ChannelId uint64 `protobuf:"varint,1,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
+	// The post's message; the forward in the forward style.
+	MessageId uint64 `protobuf:"varint,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
 	// The count message of the forward style; 0 in the copy style.
 	CountMessageId uint64 `protobuf:"varint,3,opt,name=count_message_id,json=countMessageId,proto3" json:"count_message_id,omitempty"`
 	unknownFields  protoimpl.UnknownFields
@@ -1073,23 +1100,33 @@ func (x *MessageFlags) GetForced() bool {
 	return false
 }
 
+// A message that reached a board; it is kept after that.
 type Entry struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	GuildId        uint64                 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
-	MessageId      uint64                 `protobuf:"varint,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
-	ChannelId      uint64                 `protobuf:"varint,3,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
-	AuthorId       uint64                 `protobuf:"varint,4,opt,name=author_id,json=authorId,proto3" json:"author_id,omitempty"`
-	Upvotes        uint32                 `protobuf:"varint,5,opt,name=upvotes,proto3" json:"upvotes,omitempty"`
-	Downvotes      uint32                 `protobuf:"varint,6,opt,name=downvotes,proto3" json:"downvotes,omitempty"`
-	BoardChannelId uint64                 `protobuf:"varint,7,opt,name=board_channel_id,json=boardChannelId,proto3" json:"board_channel_id,omitempty"`
-	State          EntryState             `protobuf:"varint,8,opt,name=state,proto3,enum=librebots.starboard.v1.EntryState" json:"state,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The guild of the original message.
+	GuildId uint64 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
+	// The original message.
+	MessageId uint64 `protobuf:"varint,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	// The channel of the original message.
+	ChannelId uint64 `protobuf:"varint,3,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
+	// The author of the original message.
+	AuthorId uint64 `protobuf:"varint,4,opt,name=author_id,json=authorId,proto3" json:"author_id,omitempty"`
+	// The latest upvote count the bot reported.
+	Upvotes uint32 `protobuf:"varint,5,opt,name=upvotes,proto3" json:"upvotes,omitempty"`
+	// The latest downvote count the bot reported.
+	Downvotes uint32 `protobuf:"varint,6,opt,name=downvotes,proto3" json:"downvotes,omitempty"`
+	// The board channel the message was last claimed for.
+	BoardChannelId uint64 `protobuf:"varint,7,opt,name=board_channel_id,json=boardChannelId,proto3" json:"board_channel_id,omitempty"`
+	// Where the message stands on its board.
+	State EntryState `protobuf:"varint,8,opt,name=state,proto3,enum=librebots.starboard.v1.EntryState" json:"state,omitempty"`
 	// Absent while the message has no post.
 	Post *Post `protobuf:"bytes,9,opt,name=post,proto3" json:"post,omitempty"`
 	// The original was deleted and its post stayed; the counts no longer change.
-	OriginalDeleted bool          `protobuf:"varint,10,opt,name=original_deleted,json=originalDeleted,proto3" json:"original_deleted,omitempty"`
-	Flags           *MessageFlags `protobuf:"bytes,11,opt,name=flags,proto3" json:"flags,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	OriginalDeleted bool `protobuf:"varint,10,opt,name=original_deleted,json=originalDeleted,proto3" json:"original_deleted,omitempty"`
+	// The moderator decisions; all false when there are none.
+	Flags         *MessageFlags `protobuf:"bytes,11,opt,name=flags,proto3" json:"flags,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Entry) Reset() {
@@ -1200,8 +1237,9 @@ func (x *Entry) GetFlags() *MessageFlags {
 }
 
 type GetConfigRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	GuildId       uint64                 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The guild whose config is returned.
+	GuildId       uint64 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1289,8 +1327,9 @@ func (x *GetConfigResponse) GetConfig() *Config {
 }
 
 type WatchConfigRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Shards        *v1.ShardSet           `protobuf:"bytes,1,opt,name=shards,proto3" json:"shards,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The shards of the calling process; only guilds on them are sent.
+	Shards        *v1.ShardSet `protobuf:"bytes,1,opt,name=shards,proto3" json:"shards,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1450,8 +1489,9 @@ func (x *UpdateSettingsRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 }
 
 type UpdateSettingsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Config        *Config                `protobuf:"bytes,1,opt,name=config,proto3" json:"config,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The guild's config after the change.
+	Config        *Config `protobuf:"bytes,1,opt,name=config,proto3" json:"config,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1494,11 +1534,12 @@ func (x *UpdateSettingsResponse) GetConfig() *Config {
 }
 
 type SetEmojisRequest struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	GuildId uint64                 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The guild whose emojis are replaced.
+	GuildId uint64 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
 	// 0 for the guild's base settings; overrides use their id from stage 2.
 	Scope uint64 `protobuf:"varint,2,opt,name=scope,proto3" json:"scope,omitempty"`
-	// At most 10.
+	// The new emojis in order, at most 10; empty removes them all.
 	Emojis        []*BoardEmoji `protobuf:"bytes,3,rep,name=emojis,proto3" json:"emojis,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1556,8 +1597,9 @@ func (x *SetEmojisRequest) GetEmojis() []*BoardEmoji {
 }
 
 type SetEmojisResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Config        *Config                `protobuf:"bytes,1,opt,name=config,proto3" json:"config,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The guild's config after the change.
+	Config        *Config `protobuf:"bytes,1,opt,name=config,proto3" json:"config,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1600,11 +1642,12 @@ func (x *SetEmojisResponse) GetConfig() *Config {
 }
 
 type SetTiersRequest struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	GuildId uint64                 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The guild whose tiers are replaced.
+	GuildId uint64 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
 	// 0 for the guild's base settings; overrides use their id from stage 2.
 	Scope uint64 `protobuf:"varint,2,opt,name=scope,proto3" json:"scope,omitempty"`
-	// At most 10.
+	// The new tiers, at most 10; empty removes them all.
 	Tiers         []*Tier `protobuf:"bytes,3,rep,name=tiers,proto3" json:"tiers,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1662,8 +1705,9 @@ func (x *SetTiersRequest) GetTiers() []*Tier {
 }
 
 type SetTiersResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Config        *Config                `protobuf:"bytes,1,opt,name=config,proto3" json:"config,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The guild's config after the change.
+	Config        *Config `protobuf:"bytes,1,opt,name=config,proto3" json:"config,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1706,8 +1750,9 @@ func (x *SetTiersResponse) GetConfig() *Config {
 }
 
 type ResetSettingsRequest struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	GuildId uint64                 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The guild whose settings are reset.
+	GuildId uint64 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
 	// 0 for the guild's base settings; overrides use their id from stage 2.
 	Scope uint64 `protobuf:"varint,2,opt,name=scope,proto3" json:"scope,omitempty"`
 	// Names of the settings to reset; empty deletes the guild's whole config.
@@ -1813,9 +1858,11 @@ func (x *ResetSettingsResponse) GetConfig() *Config {
 }
 
 type GetEntryRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	GuildId       uint64                 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
-	MessageId     uint64                 `protobuf:"varint,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The guild of the message.
+	GuildId uint64 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
+	// The original, its post or the post's count message.
+	MessageId     uint64 `protobuf:"varint,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1910,17 +1957,23 @@ func (x *GetEntryResponse) GetEntry() *Entry {
 }
 
 type ReportStarsRequest struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
-	GuildId   uint64                 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
-	ChannelId uint64                 `protobuf:"varint,2,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
-	MessageId uint64                 `protobuf:"varint,3,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
-	AuthorId  uint64                 `protobuf:"varint,4,opt,name=author_id,json=authorId,proto3" json:"author_id,omitempty"`
-	// Counts after the bot applied its rules.
-	Upvotes   uint32 `protobuf:"varint,5,opt,name=upvotes,proto3" json:"upvotes,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The guild of the original message.
+	GuildId uint64 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
+	// The channel of the original message.
+	ChannelId uint64 `protobuf:"varint,2,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
+	// The original message.
+	MessageId uint64 `protobuf:"varint,3,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	// The author of the original message.
+	AuthorId uint64 `protobuf:"varint,4,opt,name=author_id,json=authorId,proto3" json:"author_id,omitempty"`
+	// The upvote count after the bot applied its rules.
+	Upvotes uint32 `protobuf:"varint,5,opt,name=upvotes,proto3" json:"upvotes,omitempty"`
+	// The downvote count after the bot applied its rules.
 	Downvotes uint32 `protobuf:"varint,6,opt,name=downvotes,proto3" json:"downvotes,omitempty"`
 	// The board channel that applies to the message.
 	BoardChannelId uint64 `protobuf:"varint,7,opt,name=board_channel_id,json=boardChannelId,proto3" json:"board_channel_id,omitempty"`
-	Required       uint32 `protobuf:"varint,8,opt,name=required,proto3" json:"required,omitempty"`
+	// The required count that applies, 1 to 1000.
+	Required uint32 `protobuf:"varint,8,opt,name=required,proto3" json:"required,omitempty"`
 	// The remove_at that applies, required - 1 when the setting is absent.
 	RemoveAt      uint32 `protobuf:"varint,9,opt,name=remove_at,json=removeAt,proto3" json:"remove_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -2021,13 +2074,14 @@ func (x *ReportStarsRequest) GetRemoveAt() uint32 {
 }
 
 type ReportStarsResponse struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	Action Action                 `protobuf:"varint,1,opt,name=action,proto3,enum=librebots.starboard.v1.Action" json:"action,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// What the bot must do with the post.
+	Action Action `protobuf:"varint,1,opt,name=action,proto3,enum=librebots.starboard.v1.Action" json:"action,omitempty"`
 	// The entry after the decision; absent for a message that never reached a board.
 	Entry *Entry `protobuf:"bytes,2,opt,name=entry,proto3" json:"entry,omitempty"`
-	// Set with ACTION_CREATE and ACTION_MOVE; pass it to ConfirmPost.
+	// Set with ACTION_CREATE and ACTION_MOVE, otherwise 0; pass it to ConfirmPost.
 	ClaimToken uint64 `protobuf:"varint,3,opt,name=claim_token,json=claimToken,proto3" json:"claim_token,omitempty"`
-	// The post to delete with ACTION_DELETE and ACTION_MOVE; the hub no longer tracks it once it answers, so the bot retries the delete itself.
+	// The post to delete with ACTION_DELETE and ACTION_MOVE, otherwise absent; the hub no longer tracks it once it answers, so the bot retries the delete itself.
 	OldPost       *Post `protobuf:"bytes,4,opt,name=old_post,json=oldPost,proto3" json:"old_post,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2092,10 +2146,13 @@ func (x *ReportStarsResponse) GetOldPost() *Post {
 }
 
 type ConfirmPostRequest struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	GuildId    uint64                 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
-	MessageId  uint64                 `protobuf:"varint,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
-	ClaimToken uint64                 `protobuf:"varint,3,opt,name=claim_token,json=claimToken,proto3" json:"claim_token,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The guild of the original message.
+	GuildId uint64 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
+	// The original message.
+	MessageId uint64 `protobuf:"varint,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	// The token from ReportStars or MarkPostRemoved.
+	ClaimToken uint64 `protobuf:"varint,3,opt,name=claim_token,json=claimToken,proto3" json:"claim_token,omitempty"`
 	// The post that was sent, with the count message's id in the forward style.
 	Post          *Post `protobuf:"bytes,4,opt,name=post,proto3" json:"post,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -2164,8 +2221,9 @@ type ConfirmPostResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// False when the claim was lost: delete the post.
 	Kept bool `protobuf:"varint,1,opt,name=kept,proto3" json:"kept,omitempty"`
-	// The latest counts; the bot reports again when they differ from the ones the post was built with.
-	Upvotes       uint32 `protobuf:"varint,2,opt,name=upvotes,proto3" json:"upvotes,omitempty"`
+	// The latest upvote count; the bot reports again when the counts differ from the ones the post was built with.
+	Upvotes uint32 `protobuf:"varint,2,opt,name=upvotes,proto3" json:"upvotes,omitempty"`
+	// The latest downvote count.
 	Downvotes     uint32 `protobuf:"varint,3,opt,name=downvotes,proto3" json:"downvotes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2223,9 +2281,11 @@ func (x *ConfirmPostResponse) GetDownvotes() uint32 {
 }
 
 type RemoveEntryRequest struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
-	GuildId   uint64                 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
-	MessageId uint64                 `protobuf:"varint,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The guild of the deleted original.
+	GuildId uint64 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
+	// The deleted original.
+	MessageId uint64 `protobuf:"varint,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
 	// True when the post is deleted with the original (sync deletes); the entry is then removed.
 	DeletePost    bool `protobuf:"varint,3,opt,name=delete_post,json=deletePost,proto3" json:"delete_post,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -2329,8 +2389,9 @@ func (x *RemoveEntryResponse) GetPost() *Post {
 }
 
 type MarkPostRemovedRequest struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	GuildId uint64                 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The guild of the post.
+	GuildId uint64 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
 	// The id of the post or of its count message.
 	MessageId uint64 `protobuf:"varint,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
 	// The on_post_deleted that applies to the message.
@@ -2393,10 +2454,12 @@ func (x *MarkPostRemovedRequest) GetOnPostDeleted() OnPostDeleted {
 type MarkPostRemovedResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// ACTION_CREATE with a claim for a repost, otherwise ACTION_NONE.
-	Action     Action `protobuf:"varint,1,opt,name=action,proto3,enum=librebots.starboard.v1.Action" json:"action,omitempty"`
-	Entry      *Entry `protobuf:"bytes,2,opt,name=entry,proto3" json:"entry,omitempty"`
+	Action Action `protobuf:"varint,1,opt,name=action,proto3,enum=librebots.starboard.v1.Action" json:"action,omitempty"`
+	// The entry after the change; absent when the id matched no post.
+	Entry *Entry `protobuf:"bytes,2,opt,name=entry,proto3" json:"entry,omitempty"`
+	// Set with ACTION_CREATE, otherwise 0; pass it to ConfirmPost.
 	ClaimToken uint64 `protobuf:"varint,3,opt,name=claim_token,json=claimToken,proto3" json:"claim_token,omitempty"`
-	// The other message of a forward post, to delete.
+	// The other message of a forward post, to delete; absent in the copy style.
 	Leftover      *Post `protobuf:"bytes,4,opt,name=leftover,proto3" json:"leftover,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2461,8 +2524,9 @@ func (x *MarkPostRemovedResponse) GetLeftover() *Post {
 }
 
 type ListEntriesByAuthorRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AuthorId      uint64                 `protobuf:"varint,1,opt,name=author_id,json=authorId,proto3" json:"author_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The person whose entries are listed.
+	AuthorId      uint64 `protobuf:"varint,1,opt,name=author_id,json=authorId,proto3" json:"author_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2505,8 +2569,9 @@ func (x *ListEntriesByAuthorRequest) GetAuthorId() uint64 {
 }
 
 type ListEntriesByAuthorResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Entries       []*Entry               `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Ordered by guild and message id; empty when the person has none.
+	Entries       []*Entry `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }

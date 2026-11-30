@@ -13,6 +13,10 @@ GRPC_GENERATED_VERSION: str
 GRPC_VERSION: str
 
 class StarboardServiceStub:
+    """The starboard bot's configuration and entries. Only the bot named starboard in HUB_BOT_TOKENS may call it; others get
+    PERMISSION_DENIED.
+    """
+
     def __init__(self, channel: _aio.Channel) -> None: ...
     GetConfig: _aio.UnaryUnaryMultiCallable[_starboard_pb2.GetConfigRequest, _starboard_pb2.GetConfigResponse]
     """Returns the configuration of the guild; the config is absent when the guild has none."""
@@ -31,7 +35,7 @@ class StarboardServiceStub:
     ReportStars: _aio.UnaryUnaryMultiCallable[_starboard_pb2.ReportStarsRequest, _starboard_pb2.ReportStarsResponse]
     """Sends the bot's own evaluation of a message and returns what the bot must do: nothing, create, update, delete or move the post. The hub decides in one transaction following the entry lifecycle."""
     ConfirmPost: _aio.UnaryUnaryMultiCallable[_starboard_pb2.ConfirmPostRequest, _starboard_pb2.ConfirmPostResponse]
-    """Confirms that the claimed post was sent and returns the latest counts; kept is false when the claim was lost, or cleared a day after it was made, and the bot must delete the post. A report during the claim only stores counts, so the bot reports again when the returned counts differ from the ones the post was built with."""
+    """Confirms that the claimed post was sent and returns the latest counts; kept is false when the claim was lost, or cleared a day after it was made, and the bot must delete the post; a repeated call with the confirmed post returns kept true. A report during the claim only stores counts, so the bot reports again when the returned counts differ from the ones the post was built with."""
     RemoveEntry: _aio.UnaryUnaryMultiCallable[_starboard_pb2.RemoveEntryRequest, _starboard_pb2.RemoveEntryResponse]
     """For a deleted original only. With delete_post it deletes the entry and the message's moderator flags and returns the post to delete; without it the post stays and the counts no longer change."""
     MarkPostRemoved: _aio.UnaryUnaryMultiCallable[_starboard_pb2.MarkPostRemovedRequest, _starboard_pb2.MarkPostRemovedResponse]
@@ -40,6 +44,10 @@ class StarboardServiceStub:
     """Lists every entry whose message the person wrote, for the deletion hook: the bot deletes the person's posts, then calls PrivacyService.DeleteUserData, which removes the entries and keeps the moderator flags."""
 
 class StarboardServiceServicer(metaclass=_abc_1.ABCMeta):
+    """The starboard bot's configuration and entries. Only the bot named starboard in HUB_BOT_TOKENS may call it; others get
+    PERMISSION_DENIED.
+    """
+
     @_abc_1.abstractmethod
     def GetConfig(
         self,
@@ -110,7 +118,7 @@ class StarboardServiceServicer(metaclass=_abc_1.ABCMeta):
         request: _starboard_pb2.ConfirmPostRequest,
         context: _aio.ServicerContext[_starboard_pb2.ConfirmPostRequest, _abc.Awaitable[_starboard_pb2.ConfirmPostResponse]],
     ) -> _abc.Awaitable[_starboard_pb2.ConfirmPostResponse]:
-        """Confirms that the claimed post was sent and returns the latest counts; kept is false when the claim was lost, or cleared a day after it was made, and the bot must delete the post. A report during the claim only stores counts, so the bot reports again when the returned counts differ from the ones the post was built with."""
+        """Confirms that the claimed post was sent and returns the latest counts; kept is false when the claim was lost, or cleared a day after it was made, and the bot must delete the post; a repeated call with the confirmed post returns kept true. A report during the claim only stores counts, so the bot reports again when the returned counts differ from the ones the post was built with."""
 
     @_abc_1.abstractmethod
     def RemoveEntry(
