@@ -31,7 +31,7 @@ func TestCountsExportsAndDeletesAPersonsEntries(t *testing.T) {
 	ctx := context.Background()
 	post(t, c, 1)
 	post(t, c, 2)
-	reportBy(t, c, testGuild, 3, otherAuthor)
+	require.True(t, confirm(t, c, 3, reportBy(t, c, testGuild, 3, otherAuthor), postOf(3)).Kept)
 	setFlags(t, env, 1, false, true, false)
 
 	counted, err := p.CountUserData(ctx, &hubv1.CountUserDataRequest{UserId: testAuthor})
@@ -60,6 +60,11 @@ func TestCountsExportsAndDeletesAPersonsEntries(t *testing.T) {
 	require.False(t, entryExists(t, env, 2))
 	require.True(t, entryExists(t, env, 3))
 	require.Equal(t, 1, rowCount(t, env, "starboard_message_flags", testGuild))
+	posts := []queuedMessage{
+		{Channel: testBoard, Message: int64(postOf(1).MessageId)},
+		{Channel: testBoard, Message: int64(postOf(2).MessageId)},
+	}
+	require.Equal(t, posts, queued(t, env, testGuild))
 
 	counted, err = p.CountUserData(ctx, &hubv1.CountUserDataRequest{UserId: testAuthor})
 	require.NoError(t, err)
@@ -67,9 +72,66 @@ func TestCountsExportsAndDeletesAPersonsEntries(t *testing.T) {
 	deleted, err = p.DeleteUserData(ctx, &hubv1.DeleteUserDataRequest{UserId: testAuthor})
 	require.NoError(t, err)
 	require.Empty(t, deleted.Deleted)
+	require.Equal(t, posts, queued(t, env, testGuild))
 	exported, err = p.ExportUserData(ctx, &hubv1.ExportUserDataRequest{UserId: testAuthor})
 	require.NoError(t, err)
 	require.JSONEq(t, `{}`, dataOf(t, exported.Json))
+}
+
+func TestDeletingAPersonQueuesBothMessagesOfAForwardPost(t *testing.T) {
+	_, c, env := setup(t)
+	forward := postOf(1)
+	forward.CountMessageId = 9001
+	require.True(t, confirm(t, c, 1, claim(t, c, 1), forward).Kept)
+
+	_, err := privacyClient(t, env).DeleteUserData(context.Background(), &hubv1.DeleteUserDataRequest{UserId: testAuthor})
+	require.NoError(t, err)
+
+	require.Equal(t, []queuedMessage{
+		{Channel: testBoard, Message: int64(forward.MessageId)},
+		{Channel: testBoard, Message: int64(forward.CountMessageId)},
+	}, queued(t, env, testGuild))
+}
+
+func TestDeletingAPersonQueuesNothingForEntriesWithoutAPost(t *testing.T) {
+	_, c, env := setup(t)
+	ctx := context.Background()
+	post(t, c, 1)
+	removed, err := c.MarkPostRemoved(ctx, &starboardv1.MarkPostRemovedRequest{
+		GuildId: testGuild, MessageId: postOf(1).MessageId, OnPostDeleted: starboardv1.OnPostDeleted_ON_POST_DELETED_NOTHING,
+	})
+	require.NoError(t, err)
+	require.Equal(t, starboardv1.EntryState_ENTRY_STATE_OFF, removed.Entry.State)
+	token := claim(t, c, 2)
+
+	deleted, err := privacyClient(t, env).DeleteUserData(ctx, &hubv1.DeleteUserDataRequest{UserId: testAuthor})
+	require.NoError(t, err)
+	require.Equal(t, map[string]uint64{"starboard-entries": 2}, categories(deleted.Deleted))
+	require.Empty(t, queued(t, env, testGuild))
+
+	require.False(t, confirm(t, c, 2, token, postOf(2)).Kept)
+	rows := queued(t, env, testGuild)
+	require.Len(t, rows, 1)
+	require.Equal(t, int64(postOf(2).MessageId), rows[0].Message)
+}
+
+func TestAPersonsPostsAreTakenByTheShardOfTheirGuild(t *testing.T) {
+	_, c, env := setup(t)
+	ctx := context.Background()
+	post(t, c, 1)
+	token := reportBy(t, c, gid(2), 2, testAuthor)
+	confirmed, err := c.ConfirmPost(ctx, &starboardv1.ConfirmPostRequest{GuildId: gid(2), MessageId: 2, ClaimToken: token, Post: postOf(2)})
+	require.NoError(t, err)
+	require.True(t, confirmed.Kept)
+
+	_, err = privacyClient(t, env).DeleteUserData(ctx, &hubv1.DeleteUserDataRequest{UserId: testAuthor})
+	require.NoError(t, err)
+	require.Len(t, queued(t, env, gid(2)), 1)
+
+	taken, err := c.TakePostsToDelete(ctx, &starboardv1.TakePostsToDeleteRequest{Shards: &hubv1.ShardSet{ShardIds: []uint32{1}, ShardCount: 4}})
+	require.NoError(t, err)
+	require.Len(t, taken.Posts, 1)
+	require.Equal(t, &starboardv1.PostToDelete{GuildId: testGuild, ChannelId: testBoard, MessageId: postOf(1).MessageId}, taken.Posts[0])
 }
 
 func TestExportIdsAreStrings(t *testing.T) {
@@ -102,10 +164,14 @@ func TestCountsAndDeletesAGuild(t *testing.T) {
 	ctx := context.Background()
 	for _, g := range []uint64{testGuild, gid(2)} {
 		fillGuild(t, cfg, c, g)
+		queue(t, env, g, 7000)
 	}
+	queue(t, env, testGuild, 7001)
+	queue(t, env, testGuild, 7002)
 
 	want := map[string]uint64{
 		"starboard-settings": 1, "starboard-emojis": 2, "starboard-tiers": 2, "starboard-entries": 2, "starboard-message-flags": 1,
+		"starboard-post-deletions": 3,
 	}
 	counted, err := p.CountGuildData(ctx, &hubv1.CountGuildDataRequest{GuildId: testGuild})
 	require.NoError(t, err)
@@ -115,12 +181,13 @@ func TestCountsAndDeletesAGuild(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, want, categories(deleted.Deleted))
 
-	for _, table := range []string{"starboard_settings", "starboard_emojis", "starboard_tiers", "starboard_entries", "starboard_message_flags"} {
+	for _, table := range []string{"starboard_settings", "starboard_emojis", "starboard_tiers", "starboard_entries", "starboard_message_flags", "starboard_post_deletions"} {
 		require.Zero(t, rowCount(t, env, table, testGuild), table)
 	}
+	want["starboard-post-deletions"] = 1
 	counted, err = p.CountGuildData(ctx, &hubv1.CountGuildDataRequest{GuildId: gid(2)})
 	require.NoError(t, err)
-	require.Equal(t, map[string]uint64{"starboard-settings": 1, "starboard-emojis": 2, "starboard-tiers": 2, "starboard-entries": 2, "starboard-message-flags": 1}, categories(counted.Categories))
+	require.Equal(t, want, categories(counted.Categories))
 
 	deleted, err = p.DeleteGuildData(ctx, &hubv1.DeleteGuildDataRequest{GuildId: testGuild})
 	require.NoError(t, err)
@@ -132,6 +199,7 @@ func TestTheCleanUpRemovesALeftGuildsStarboard(t *testing.T) {
 	ctx := context.Background()
 	for _, g := range []uint64{testGuild, gid(2)} {
 		fillGuild(t, cfg, c, g)
+		queue(t, env, g, 7000)
 	}
 	_, err := hubv1.NewGuildServiceClient(env.Conn(t, starboard.Bot)).GuildLeft(ctx, &hubv1.GuildLeftRequest{GuildId: testGuild})
 	require.NoError(t, err)
@@ -141,11 +209,12 @@ func TestTheCleanUpRemovesALeftGuildsStarboard(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, removed)
 
-	for _, table := range []string{"starboard_settings", "starboard_emojis", "starboard_tiers", "starboard_entries", "starboard_message_flags"} {
+	for _, table := range []string{"starboard_settings", "starboard_emojis", "starboard_tiers", "starboard_entries", "starboard_message_flags", "starboard_post_deletions"} {
 		require.Zero(t, rowCount(t, env, table, testGuild), table)
 	}
 	require.Equal(t, 1, rowCount(t, env, "starboard_settings", gid(2)))
 	require.Equal(t, 2, rowCount(t, env, "starboard_entries", gid(2)))
+	require.Equal(t, 1, rowCount(t, env, "starboard_post_deletions", gid(2)))
 }
 
 func TestDeletingAGuildEndsItsConfigInTheWatch(t *testing.T) {
@@ -380,4 +449,35 @@ func dataOf(t *testing.T, envelope string) string {
 	}
 	require.NoError(t, json.Unmarshal([]byte(envelope), &e))
 	return string(e.Data)
+}
+
+type queuedMessage struct {
+	Channel     int64
+	Message     int64
+	HandedOutAt *time.Time
+}
+
+func queue(t *testing.T, env *testkit.Env, guild, message uint64) {
+	t.Helper()
+	_, err := env.Pool.Exec(context.Background(), `
+		INSERT INTO starboard_post_deletions (guild_id, channel_id, message_id, created_at)
+		VALUES ($1, $2, $3, $4)`, int64(guild), int64(testBoard), int64(message), env.Clock.Now())
+	require.NoError(t, err)
+}
+
+func queued(t *testing.T, env *testkit.Env, guild uint64) []queuedMessage {
+	t.Helper()
+	rows, err := env.Pool.Query(context.Background(), `
+		SELECT channel_id, message_id, handed_out_at FROM starboard_post_deletions
+		WHERE guild_id = $1 ORDER BY message_id`, int64(guild))
+	require.NoError(t, err)
+	defer rows.Close()
+	var out []queuedMessage
+	for rows.Next() {
+		var m queuedMessage
+		require.NoError(t, rows.Scan(&m.Channel, &m.Message, &m.HandedOutAt))
+		out = append(out, m)
+	}
+	require.NoError(t, rows.Err())
+	return out
 }

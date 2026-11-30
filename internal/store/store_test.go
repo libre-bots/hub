@@ -54,6 +54,7 @@ func TestStarboardTablesExist(t *testing.T) {
 	pool := testkit.NewPool(t)
 	for _, table := range []string{
 		"starboard_settings", "starboard_emojis", "starboard_tiers", "starboard_entries", "starboard_message_flags",
+		"starboard_post_deletions",
 	} {
 		require.NotEmpty(t, columns(t, pool, table), table)
 	}

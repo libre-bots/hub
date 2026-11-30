@@ -33,8 +33,11 @@ func (s *Service) RemoveEntry(ctx context.Context, req *starboardv1.RemoveEntryR
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
+		if err != nil {
+			return err
+		}
 		resp.Post = postOf(entry.PostChannelID, entry.PostMessageID, entry.CountMessageID)
-		return err
+		return queuePostDeletion(ctx, q, guildID, resp.Post, s.now())
 	})
 	if err != nil {
 		return nil, server.Internal("remove entry", err)

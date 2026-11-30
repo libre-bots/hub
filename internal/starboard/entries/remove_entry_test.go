@@ -54,3 +54,21 @@ func TestRemoveEntryWithoutDeletingKeepsThePostAndFreezesCounts(t *testing.T) {
 	require.Nil(t, removeEntry(t, c, 2, false).Post)
 	require.Nil(t, stored(t, env, 2))
 }
+
+func TestRemoveEntryQueuesThePost(t *testing.T) {
+	c, env := setup(t)
+	post(t, c, 1)
+	env.Clock.Advance(time.Minute)
+	removeEntry(t, c, 1, true)
+	rows := queued(t, env, testGuild)
+	require.Len(t, rows, 1)
+	require.Equal(t, int64(testBoard), rows[0].Channel)
+	require.EqualValues(t, postOf(1).MessageId, rows[0].Message)
+	require.True(t, env.Clock.Now().Equal(*rows[0].HandedOutAt))
+
+	post(t, c, 2)
+	removeEntry(t, c, 2, false)
+	claim(t, c, 3)
+	removeEntry(t, c, 3, true)
+	require.Len(t, queued(t, env, testGuild), 1)
+}

@@ -988,7 +988,7 @@ class ReportStarsResponse(_message.Message):
 
     @_builtins.property
     def old_post(self) -> Global___Post:
-        """The post to delete with ACTION_DELETE and ACTION_MOVE, otherwise absent; the hub no longer tracks it once it answers, so the bot retries the delete itself."""
+        """The post to delete with ACTION_DELETE and ACTION_MOVE, otherwise absent; the bot deletes its messages and confirms each with ConfirmPostDeleted, and one it did not confirm comes back through TakePostsToDelete."""
 
     def __init__(
         self,
@@ -1048,7 +1048,7 @@ class ConfirmPostResponse(_message.Message):
     UPVOTES_FIELD_NUMBER: _builtins.int
     DOWNVOTES_FIELD_NUMBER: _builtins.int
     kept: _builtins.bool
-    """False when the claim was lost: delete the post."""
+    """False when the claim was lost: the bot deletes the post's messages and confirms each with ConfirmPostDeleted, and one it did not confirm comes back through TakePostsToDelete."""
     upvotes: _builtins.int
     """The latest upvote count; the bot reports again when the counts differ from the ones the post was built with."""
     downvotes: _builtins.int
@@ -1103,7 +1103,7 @@ class RemoveEntryResponse(_message.Message):
     POST_FIELD_NUMBER: _builtins.int
     @_builtins.property
     def post(self) -> Global___Post:
-        """Absent when there is no post to delete."""
+        """The post to delete, absent when there is none; the bot deletes its messages and confirms each with ConfirmPostDeleted, and one it did not confirm comes back through TakePostsToDelete."""
 
     def __init__(
         self,
@@ -1164,7 +1164,7 @@ class MarkPostRemovedResponse(_message.Message):
 
     @_builtins.property
     def leftover(self) -> Global___Post:
-        """The other message of a forward post, to delete; absent in the copy style."""
+        """The other message of a forward post, absent in the copy style; the bot deletes it and confirms with ConfirmPostDeleted, and if it did not confirm, the message comes back through TakePostsToDelete."""
 
     def __init__(
         self,
@@ -1183,43 +1183,114 @@ class MarkPostRemovedResponse(_message.Message):
 Global___MarkPostRemovedResponse: _TypeAlias = MarkPostRemovedResponse  # noqa: Y015
 
 @_typing.final
-class ListEntriesByAuthorRequest(_message.Message):
+class PostToDelete(_message.Message):
+    """One message of a post that the bot still has to delete; a forward post arrives as two."""
+
     DESCRIPTOR: _descriptor.Descriptor
 
-    AUTHOR_ID_FIELD_NUMBER: _builtins.int
-    author_id: _builtins.int
-    """The person whose entries are listed."""
+    GUILD_ID_FIELD_NUMBER: _builtins.int
+    CHANNEL_ID_FIELD_NUMBER: _builtins.int
+    MESSAGE_ID_FIELD_NUMBER: _builtins.int
+    guild_id: _builtins.int
+    """The guild of the post."""
+    channel_id: _builtins.int
+    """The channel of the post."""
+    message_id: _builtins.int
+    """The message to delete."""
     def __init__(
         self,
         *,
-        author_id: _builtins.int = ...,
+        guild_id: _builtins.int = ...,
+        channel_id: _builtins.int = ...,
+        message_id: _builtins.int = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["author_id", b"author_id"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["channel_id", b"channel_id", "guild_id", b"guild_id", "message_id", b"message_id"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-Global___ListEntriesByAuthorRequest: _TypeAlias = ListEntriesByAuthorRequest  # noqa: Y015
+Global___PostToDelete: _TypeAlias = PostToDelete  # noqa: Y015
 
 @_typing.final
-class ListEntriesByAuthorResponse(_message.Message):
+class TakePostsToDeleteRequest(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
-    ENTRIES_FIELD_NUMBER: _builtins.int
+    SHARDS_FIELD_NUMBER: _builtins.int
     @_builtins.property
-    def entries(self) -> _containers.RepeatedCompositeFieldContainer[Global___Entry]:
-        """Ordered by guild and message id; empty when the person has none."""
+    def shards(self) -> _shards_pb2.ShardSet:
+        """The shards of the calling process; only messages in guilds on them are returned."""
 
     def __init__(
         self,
         *,
-        entries: _abc.Iterable[Global___Entry] | None = ...,
+        shards: _shards_pb2.ShardSet | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["shards", b"shards"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["entries", b"entries"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["shards", b"shards"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-Global___ListEntriesByAuthorResponse: _TypeAlias = ListEntriesByAuthorResponse  # noqa: Y015
+Global___TakePostsToDeleteRequest: _TypeAlias = TakePostsToDeleteRequest  # noqa: Y015
+
+@_typing.final
+class TakePostsToDeleteResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    POSTS_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def posts(self) -> _containers.RepeatedCompositeFieldContainer[Global___PostToDelete]:
+        """At most 100 messages, oldest first."""
+
+    def __init__(
+        self,
+        *,
+        posts: _abc.Iterable[Global___PostToDelete] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["posts", b"posts"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___TakePostsToDeleteResponse: _TypeAlias = TakePostsToDeleteResponse  # noqa: Y015
+
+@_typing.final
+class ConfirmPostDeletedRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    GUILD_ID_FIELD_NUMBER: _builtins.int
+    MESSAGE_ID_FIELD_NUMBER: _builtins.int
+    guild_id: _builtins.int
+    """The guild of the post."""
+    message_id: _builtins.int
+    """The message that was deleted."""
+    def __init__(
+        self,
+        *,
+        guild_id: _builtins.int = ...,
+        message_id: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["guild_id", b"guild_id", "message_id", b"message_id"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ConfirmPostDeletedRequest: _TypeAlias = ConfirmPostDeletedRequest  # noqa: Y015
+
+@_typing.final
+class ConfirmPostDeletedResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    def __init__(
+        self,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ConfirmPostDeletedResponse: _TypeAlias = ConfirmPostDeletedResponse  # noqa: Y015

@@ -120,16 +120,19 @@ answer only the bot named `starboard` in `HUB_BOT_TOKENS`. Other bots get `PERMI
 - `ConfirmPost`: confirms that the bot sent the post it was told to create, and returns the latest counts.
 - `RemoveEntry`: handles a message whose original was deleted, and returns the post to delete, if any.
 - `MarkPostRemoved`: records that someone deleted a post or its count message by hand, and applies `on_post_deleted`.
-- `ListEntriesByAuthor`: lists the entries of the messages a user wrote.
+- `TakePostsToDelete`: hands the bot the messages of posts it still has to delete, each at most once an hour.
+- `ConfirmPostDeleted`: tells the hub that such a message is gone, deleted by the bot or unknown to Discord.
 
 `UpdateSettings`, `SetEmojis` and `SetTiers` need a guild the bot has reported as joined and has not left, and so does
 `ReportStars` when a message gets its entry. For any other guild they answer `NOT_FOUND`, so configs and entries only
 exist for guilds the 30-day clean-up knows.
 
-A person's data is `starboard-entries`: the entries of messages they wrote. Moderator decisions on a message belong to
-the server and stay. A guild's data is `starboard-settings`, `starboard-emojis`, `starboard-tiers`,
-`starboard-entries` and `starboard-message-flags`. The hub removes all of it with the guild's data, and in the 30-day
-clean-up. The hub clears a claim, its go-ahead to send a post, that no post confirmed within a day.
+A person's data is `starboard-entries`: the entries of messages they wrote. Deleting a person's data deletes those
+entries and lists their posts for the bot to delete. Moderator decisions on a message belong to the server and stay. A
+guild's data is `starboard-settings`, `starboard-emojis`, `starboard-tiers`, `starboard-entries`,
+`starboard-message-flags` and `starboard-post-deletions`, the posts the bot still has to delete there. The hub removes
+all of it with the guild's data, and in the 30-day clean-up. The hub clears a claim, its go-ahead to send a post, that
+no post confirmed within a day.
 
 ## Development
 

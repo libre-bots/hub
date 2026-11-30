@@ -9,6 +9,7 @@ import (
 
 	hubv1 "github.com/libre-bots/hub/gen/librebots/hub/v1"
 	starboardv1 "github.com/libre-bots/hub/gen/librebots/starboard/v1"
+	"github.com/libre-bots/hub/internal/starboard"
 )
 
 func TestALateConfirmationAfterATakeOverIsNotKept(t *testing.T) {
@@ -68,10 +69,18 @@ func TestConfirmPostChangesNothingWithoutAMatchingClaim(t *testing.T) {
 
 	token := claim(t, c, 2)
 	require.False(t, confirm(t, c, 2, 0, postOf(2)).Kept)
+	rows := queued(t, env, testGuild)
+	require.Len(t, rows, 2)
+	require.EqualValues(t, postOf(1).MessageId, rows[0].Message)
+	require.EqualValues(t, postOf(2).MessageId, rows[1].Message)
 	require.False(t, confirm(t, c, 2, token+1, postOf(2)).Kept)
 	require.Equal(t, "claimed", stored(t, env, 2).State)
+	require.Len(t, queued(t, env, testGuild), 2)
 
 	require.True(t, confirm(t, c, 2, token, postOf(2)).Kept)
+	rows = queued(t, env, testGuild)
+	require.Len(t, rows, 1)
+	require.EqualValues(t, postOf(1).MessageId, rows[0].Message)
 }
 
 func TestARepeatedConfirmationKeepsTheRecordedPost(t *testing.T) {
@@ -85,8 +94,100 @@ func TestARepeatedConfirmationKeepsTheRecordedPost(t *testing.T) {
 	require.True(t, again.Kept)
 	require.EqualValues(t, 4, again.Upvotes)
 	require.False(t, confirm(t, c, 1, token, &starboardv1.Post{ChannelId: testBoard, MessageId: 602, CountMessageId: 601}).Kept)
+	rows := queued(t, env, testGuild)
+	require.Len(t, rows, 1)
+	require.EqualValues(t, 602, rows[0].Message)
 	require.False(t, confirm(t, c, 1, token, &starboardv1.Post{ChannelId: testBoard, MessageId: 600}).Kept)
+	rows = queued(t, env, testGuild)
+	require.Len(t, rows, 1)
+	require.EqualValues(t, 602, rows[0].Message)
 	require.EqualValues(t, 600, *stored(t, env, 1).PostMessage)
+
+	queue(t, env, testGuild, testBoard, 600, nil)
+	queue(t, env, testGuild, testBoard, 601, nil)
+	require.True(t, confirm(t, c, 1, token, forward).Kept)
+	rows = queued(t, env, testGuild)
+	require.Len(t, rows, 1)
+	require.EqualValues(t, 602, rows[0].Message)
+}
+
+func TestARepeatedConfirmationLeavesAPostTakenMeanwhileQueued(t *testing.T) {
+	c, env := setup(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	token := claim(t, c, 1)
+	require.True(t, confirm(t, c, 1, token, postOf(1)).Kept)
+
+	tx, err := env.Pool.Begin(ctx)
+	require.NoError(t, err)
+	defer tx.Rollback(ctx) //nolint:errcheck
+	_, err = tx.Exec(ctx, `
+		UPDATE starboard_entries SET state = 'off', post_channel_id = NULL, post_message_id = NULL, count_message_id = NULL
+		WHERE guild_id = $1 AND message_id = 1`, int64(testGuild))
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, `
+		INSERT INTO starboard_post_deletions (guild_id, channel_id, message_id, created_at, handed_out_at)
+		VALUES ($1, $2, $3, $4, $4)`, int64(testGuild), int64(testBoard), int64(postOf(1).MessageId), env.Clock.Now())
+	require.NoError(t, err)
+
+	done := make(chan *starboardv1.ConfirmPostResponse, 1)
+	go func() {
+		resp, err := c.ConfirmPost(ctx, &starboardv1.ConfirmPostRequest{GuildId: testGuild, MessageId: 1, ClaimToken: token, Post: postOf(1)})
+		if err != nil {
+			resp = nil
+		}
+		done <- resp
+	}()
+	waitForACallBlockedOnALock(t, env)
+	require.NoError(t, tx.Commit(ctx))
+
+	resp := <-done
+	require.NotNil(t, resp)
+	require.False(t, resp.Kept)
+	rows := queued(t, env, testGuild)
+	require.Len(t, rows, 1)
+	require.EqualValues(t, postOf(1).MessageId, rows[0].Message)
+}
+
+func TestARefusedForwardConfirmationQueuesBothMessages(t *testing.T) {
+	c, env := setup(t)
+	token := claim(t, c, 1)
+	env.Clock.Advance(time.Second)
+	require.False(t, confirm(t, c, 1, token+1, &starboardv1.Post{ChannelId: testBoard, MessageId: 600, CountMessageId: 601}).Kept)
+	rows := queued(t, env, testGuild)
+	require.Len(t, rows, 2)
+	for i, message := range []int64{600, 601} {
+		require.Equal(t, int64(testBoard), rows[i].Channel)
+		require.Equal(t, message, rows[i].Message)
+		require.True(t, env.Clock.Now().Equal(*rows[i].HandedOutAt))
+	}
+}
+
+func TestARefusedConfirmationQueuesOnlyInAGuildTheBotJoined(t *testing.T) {
+	c, env := setup(t)
+	ctx := context.Background()
+	const (
+		nobody = 2 << 22
+		left   = 3 << 22
+	)
+	join(t, env, left)
+	_, err := hubv1.NewGuildServiceClient(env.Conn(t, starboard.Bot)).GuildLeft(ctx, &hubv1.GuildLeftRequest{GuildId: left})
+	require.NoError(t, err)
+
+	for _, guild := range []uint64{nobody, left} {
+		for _, refused := range []struct{ message, token uint64 }{{1, 0}, {2, 5}} {
+			resp, err := c.ConfirmPost(ctx, &starboardv1.ConfirmPostRequest{
+				GuildId: guild, MessageId: refused.message, ClaimToken: refused.token, Post: postOf(refused.message),
+			})
+			require.NoError(t, err)
+			require.False(t, resp.Kept)
+		}
+	}
+	require.Empty(t, queued(t, env, nobody))
+	rows := queued(t, env, left)
+	require.Len(t, rows, 2)
+	require.EqualValues(t, postOf(1).MessageId, rows[0].Message)
+	require.EqualValues(t, postOf(2).MessageId, rows[1].Message)
 }
 
 func TestConfirmPostStoresTheCountMessage(t *testing.T) {

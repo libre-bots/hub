@@ -420,6 +420,14 @@ type StarboardMessageFlag struct {
 	UpdatedAt time.Time
 }
 
+type StarboardPostDeletion struct {
+	GuildID     int64
+	ChannelID   int64
+	MessageID   int64
+	CreatedAt   time.Time
+	HandedOutAt *time.Time
+}
+
 type StarboardSetting struct {
 	GuildID             int64
 	Enabled             bool
