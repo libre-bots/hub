@@ -18,6 +18,17 @@ func ShardOf(guildID uint64, shardCount uint32) uint32 {
 	return uint32((guildID >> 22) % uint64(shardCount))
 }
 
+// OnShards reports whether the guild belongs to one of the shards in set.
+func OnShards(guildID uint64, set *hubv1.ShardSet) bool {
+	shard := ShardOf(guildID, set.ShardCount)
+	for _, id := range set.ShardIds {
+		if id == shard {
+			return true
+		}
+	}
+	return false
+}
+
 func ValidateShards(s *hubv1.ShardSet) error {
 	if s.GetShardCount() < 1 || len(s.GetShardIds()) == 0 {
 		return reason.Error(codes.InvalidArgument, hubv1.Reason_REASON_INVALID_SHARDS, "invalid shards")

@@ -2,8 +2,9 @@
 
 The hub is a gRPC service that owns the Postgres database for a family of Discord bots. Bots do not talk to the
 database; they call the hub with a per-bot token. It keeps which bot is in which guild, each guild's language,
-pending deletion requests and statistics, and runs the privacy operations, in one place. The hub deletes what it
-stores for a guild 30 days after the bot left it, and writes daily figures.
+pending deletion requests and statistics, the starboard bot's configuration (settings, emojis, display tiers) and
+entries (which messages are on a board, their counts and posts), and runs the privacy operations, in one place. The
+hub deletes what it stores for a guild 30 days after the bot left it, and writes daily figures.
 
 ## Run it
 
@@ -43,6 +44,29 @@ docker run --rm ghcr.io/libre-bots/hub token
 
 prints a new token and its SHA-256 hash. Put the hash into `HUB_BOT_TOKENS` as `name=hash`. Give the token to the
 bot; it sends the token with every call. The hub only stores the hash.
+
+## Starboard
+
+The starboard service `librebots.starboard.v1.StarboardService` answers only the bot named `starboard` in
+`HUB_BOT_TOKENS`. Other bots get `PERMISSION_DENIED`.
+
+- `GetConfig`: returns the config of one guild.
+- `WatchConfig`: streams each guild with a config on the bot's shards, then the changes; a marker ends the snapshot.
+- `UpdateSettings`: changes the settings named in a mask, after checking the limits.
+- `SetEmojis`: replaces the board emojis of a guild.
+- `SetTiers`: replaces the display tiers of a guild.
+- `ResetSettings`: puts the named settings of a guild back to the defaults; with none named, deletes its whole config.
+- `GetEntry`: returns the entry of a message, found by the original, its post or the post's count message.
+- `ReportStars`: takes the bot's evaluation of a message and tells it what to do with the post.
+- `ConfirmPost`: confirms that the bot sent the post it was told to create, and returns the latest counts.
+- `RemoveEntry`: handles a message whose original was deleted, and returns the post to delete, if any.
+- `MarkPostRemoved`: records that someone deleted a post or its count message by hand, and applies `on_post_deleted`.
+- `ListEntriesByAuthor`: lists the entries of the messages a user wrote.
+
+A person's data is `starboard-entries`: the entries of messages they wrote. Moderator decisions on a message belong to
+the server and stay. A guild's data is `starboard-settings`, `starboard-emojis`, `starboard-tiers`,
+`starboard-entries` and `starboard-message-flags`. The hub removes all of it with the guild's data, and in the 30-day
+clean-up. The hub clears a claim that no post confirmed within a day.
 
 ## Development
 

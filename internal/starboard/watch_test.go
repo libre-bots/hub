@@ -1,0 +1,162 @@
+package starboard_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	hubv1 "github.com/libre-bots/hub/gen/librebots/hub/v1"
+	starboardv1 "github.com/libre-bots/hub/gen/librebots/starboard/v1"
+	"github.com/libre-bots/hub/internal/notify"
+	"github.com/libre-bots/hub/internal/starboard"
+	"github.com/libre-bots/hub/internal/testkit"
+)
+
+type onSubscribe struct {
+	notify.Notifier
+	hook func(notify.Notifier)
+}
+
+func (n *onSubscribe) Subscribe(ctx context.Context, topic, bot string) <-chan notify.Event {
+	ch := n.Notifier.Subscribe(ctx, topic, bot)
+	n.hook(n.Notifier)
+	return ch
+}
+
+func shardSet(count uint32, ids ...uint32) *hubv1.ShardSet {
+	return &hubv1.ShardSet{ShardIds: ids, ShardCount: count}
+}
+
+func startWatch(t *testing.T, c starboardv1.StarboardServiceClient, set *hubv1.ShardSet) starboardv1.StarboardService_WatchConfigClient {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	t.Cleanup(cancel)
+	stream, err := c.WatchConfig(ctx, &starboardv1.WatchConfigRequest{Shards: set})
+	require.NoError(t, err)
+	_, err = stream.Header()
+	require.NoError(t, err)
+	return stream
+}
+
+func configure(t *testing.T, c starboardv1.StarboardServiceClient, guild uint64, required uint32) {
+	t.Helper()
+	_, err := update(c, &starboardv1.Settings{GuildId: guild, Required: required}, "required")
+	require.NoError(t, err)
+}
+
+func receiveConfig(t *testing.T, stream starboardv1.StarboardService_WatchConfigClient) *starboardv1.WatchConfigResponse {
+	t.Helper()
+	resp, err := stream.Recv()
+	require.NoError(t, err)
+	return resp
+}
+
+func TestWatchSendsASnapshotOfItsShards(t *testing.T) {
+	c, _ := setup(t)
+	ctx := context.Background()
+	for _, n := range []uint64{7, 4, 1, 2, 5, 3} {
+		configure(t, c, gid(n), 5)
+	}
+	_, err := c.SetEmojis(ctx, &starboardv1.SetEmojisRequest{GuildId: gid(3), Emojis: []*starboardv1.BoardEmoji{up(unicode("a")), up(custom(9))}})
+	require.NoError(t, err)
+	_, err = c.SetTiers(ctx, &starboardv1.SetTiersRequest{GuildId: gid(3), Tiers: []*starboardv1.Tier{{Threshold: 8, Emoji: unicode("z")}, {Threshold: 6, Emoji: unicode("y")}}})
+	require.NoError(t, err)
+
+	stream := startWatch(t, c, shardSet(4, 1, 3))
+
+	for _, n := range []uint64{1, 3, 5, 7} {
+		resp := receiveConfig(t, stream)
+		require.Equal(t, gid(n), resp.GetConfig().GetSettings().GetGuildId())
+		require.EqualValues(t, 5, resp.Config.Settings.Required)
+		if n == 3 {
+			require.Len(t, resp.Config.Emojis, 2)
+			require.Equal(t, "a", resp.Config.Emojis[0].Emoji.GetUnicode())
+			require.Equal(t, uint64(9), resp.Config.Emojis[1].Emoji.GetCustomId())
+			require.Len(t, resp.Config.Tiers, 2)
+			require.EqualValues(t, 6, resp.Config.Tiers[0].Threshold)
+			require.EqualValues(t, 8, resp.Config.Tiers[1].Threshold)
+		} else {
+			require.Empty(t, resp.Config.Emojis)
+			require.Empty(t, resp.Config.Tiers)
+		}
+	}
+	require.True(t, receiveConfig(t, stream).SnapshotDone)
+}
+
+func TestWatchSendsChangesOfItsShardsOnly(t *testing.T) {
+	c, _ := setup(t)
+	stream := startWatch(t, c, shardSet(4, 1))
+	require.True(t, receiveConfig(t, stream).SnapshotDone)
+
+	configure(t, c, gid(2), 6)
+	configure(t, c, gid(1), 7)
+
+	resp := receiveConfig(t, stream)
+	require.Equal(t, gid(1), resp.GetConfig().GetSettings().GetGuildId())
+	require.EqualValues(t, 7, resp.Config.Settings.Required)
+}
+
+func TestWatchAnnouncesARemovedConfig(t *testing.T) {
+	c, _ := setup(t)
+	configure(t, c, gid(1), 5)
+	stream := startWatch(t, c, shardSet(4, 1))
+	require.NotNil(t, receiveConfig(t, stream).Config)
+	require.True(t, receiveConfig(t, stream).SnapshotDone)
+
+	_, err := c.ResetSettings(context.Background(), &starboardv1.ResetSettingsRequest{GuildId: gid(1)})
+	require.NoError(t, err)
+
+	resp := receiveConfig(t, stream)
+	require.Nil(t, resp.Config)
+	require.Equal(t, gid(1), resp.RemovedGuildId)
+}
+
+func TestWatchMissesNothingDuringTheSnapshot(t *testing.T) {
+	var write func()
+	n := &onSubscribe{Notifier: notify.NewLocal(8), hook: func(notify.Notifier) { write() }}
+	env := testkit.New(t, testkit.WithNotifier(n), testkit.WithServerSetup(starboard.Register))
+	c := starboardv1.NewStarboardServiceClient(env.Conn(t, starboard.Bot))
+	configure(t, c, gid(1), 4)
+	write = func() { configure(t, c, gid(1), 6) }
+
+	stream := startWatch(t, c, shardSet(4, 1))
+
+	for {
+		resp := receiveConfig(t, stream)
+		if resp.SnapshotDone {
+			break
+		}
+	}
+	resp := receiveConfig(t, stream)
+	require.Equal(t, gid(1), resp.GetConfig().GetSettings().GetGuildId())
+	require.EqualValues(t, 6, resp.Config.Settings.Required)
+}
+
+func TestWatchEndsWhenItFallsBehind(t *testing.T) {
+	n := &onSubscribe{Notifier: notify.NewLocal(1), hook: func(n notify.Notifier) {
+		for range 3 {
+			require.NoError(t, n.Publish(context.Background(), notify.Event{Topic: starboard.TopicConfig, Bot: starboard.Bot, GuildID: gid(1)}))
+		}
+	}}
+	env := testkit.New(t, testkit.WithNotifier(n), testkit.WithServerSetup(starboard.Register))
+	c := starboardv1.NewStarboardServiceClient(env.Conn(t, starboard.Bot))
+	stream := startWatch(t, c, shardSet(4, 1))
+
+	var err error
+	for err == nil {
+		_, err = stream.Recv()
+	}
+	require.Equal(t, codes.Unavailable, status.Code(err), err)
+}
+
+func TestWatchRejectsBadShards(t *testing.T) {
+	c, _ := setup(t)
+	stream, err := c.WatchConfig(context.Background(), &starboardv1.WatchConfigRequest{Shards: shardSet(4, 4)})
+	require.NoError(t, err)
+	_, err = stream.Recv()
+	requireReason(t, err, hubv1.Reason_REASON_INVALID_SHARDS)
+}

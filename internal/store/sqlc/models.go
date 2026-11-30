@@ -24,6 +24,80 @@ type Guild struct {
 	LeftAt      *time.Time
 }
 
+type StarboardEmoji struct {
+	GuildID  int64
+	Scope    int64
+	Position int16
+	Unicode  *string
+	CustomID *int64
+	Kind     string
+}
+
+type StarboardEntry struct {
+	GuildID         int64
+	MessageID       int64
+	ChannelID       int64
+	AuthorID        int64
+	Upvotes         int32
+	Downvotes       int32
+	BoardChannelID  *int64
+	PostChannelID   *int64
+	PostMessageID   *int64
+	CountMessageID  *int64
+	State           string
+	ClaimToken      *int64
+	ClaimedAt       *time.Time
+	OriginalDeleted bool
+	FirstPostedAt   *time.Time
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+type StarboardMessageFlag struct {
+	GuildID   int64
+	MessageID int64
+	Locked    bool
+	Frozen    bool
+	Trashed   bool
+	Forced    bool
+	UpdatedAt time.Time
+}
+
+type StarboardSetting struct {
+	GuildID             int64
+	Enabled             bool
+	ChannelID           *int64
+	Required            int32
+	RemoveAt            *int32
+	SelfStars           bool
+	FilterBots          bool
+	ReactOnPost         string
+	SyncEdits           bool
+	SyncDeletes         bool
+	OnPostDeleted       string
+	NameStyle           string
+	MentionAuthor       bool
+	ShowAvatar          bool
+	ShowReply           bool
+	ReuploadAttachments bool
+	JumpLink            string
+	LinksAsText         bool
+	PostStyle           string
+	MaxContent          int32
+	MaxImages           int32
+	MaxEmbeds           int32
+	UpdatedAt           time.Time
+}
+
+type StarboardTier struct {
+	GuildID   int64
+	Scope     int64
+	Threshold int32
+	Unicode   *string
+	CustomID  *int64
+	Color     *int32
+}
+
 type StatsDaily struct {
 	Day         time.Time
 	Scope       string

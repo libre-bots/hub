@@ -17,6 +17,18 @@ func TestShardOf(t *testing.T) {
 	require.EqualValues(t, 4, discord.ShardOf(175928847299117063, 16))
 }
 
+func TestOnShards(t *testing.T) {
+	guild := uint64(175928847299117063)
+	set := func(count uint32, ids ...uint32) *hubv1.ShardSet {
+		return &hubv1.ShardSet{ShardCount: count, ShardIds: ids}
+	}
+	require.True(t, discord.OnShards(guild, set(1, 0)))
+	require.True(t, discord.OnShards(guild, set(16, 4)))
+	require.True(t, discord.OnShards(guild, set(16, 1, 4)))
+	require.False(t, discord.OnShards(guild, set(16, 3, 5)))
+	require.False(t, discord.OnShards(guild, set(16)))
+}
+
 func TestValidateID(t *testing.T) {
 	require.NoError(t, discord.ValidateID(1))
 	require.NoError(t, discord.ValidateID(1<<63-1))

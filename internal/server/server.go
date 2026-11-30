@@ -38,13 +38,14 @@ type Options struct {
 }
 
 type Server struct {
-	opts   Options
-	grpc   *grpc.Server
-	access *auth.Access
-	owners *privacy.Owners
-	health *health.Server
-	done   chan struct{}
-	once   sync.Once
+	opts     Options
+	grpc     *grpc.Server
+	access   *auth.Access
+	owners   *privacy.Owners
+	notifier notify.Notifier
+	health   *health.Server
+	done     chan struct{}
+	once     sync.Once
 }
 
 // KeepaliveParams returns the keepalive settings the server is built with.
@@ -78,19 +79,20 @@ func New(o Options) *Server {
 	if o.TLS != nil {
 		grpcOpts = append(grpcOpts, grpc.Creds(o.TLS))
 	}
-	s := &Server{
-		opts:   o,
-		grpc:   grpc.NewServer(grpcOpts...),
-		access: access,
-		owners: privacy.NewOwners(),
-		health: health.NewServer(),
-		done:   make(chan struct{}),
-	}
-	healthpb.RegisterHealthServer(s.grpc, s.health)
 	n := o.Notifier
 	if n == nil {
 		n = notify.NewLocal(256)
 	}
+	s := &Server{
+		opts:     o,
+		grpc:     grpc.NewServer(grpcOpts...),
+		access:   access,
+		owners:   privacy.NewOwners(),
+		notifier: n,
+		health:   health.NewServer(),
+		done:     make(chan struct{}),
+	}
+	healthpb.RegisterHealthServer(s.grpc, s.health)
 	hubv1.RegisterGuildServiceServer(s.grpc, guilds.NewService(o.Pool, n, o.Now, s.Done()))
 	hubv1.RegisterPrivacyServiceServer(s.grpc, privacy.NewService(o.Pool, s.owners, o.Now))
 	hubv1.RegisterStatsServiceServer(s.grpc, stats.NewService(o.Pool, slices.Sorted(maps.Keys(o.Bots)), o.Now))
@@ -110,6 +112,13 @@ func (s *Server) RegisterBot(name string, owner privacy.DataOwner, register func
 }
 
 func (s *Server) Owners() *privacy.Owners { return s.owners }
+
+func (s *Server) Pool() *pgxpool.Pool { return s.opts.Pool }
+
+func (s *Server) Notifier() notify.Notifier { return s.notifier }
+
+// Now returns the time from the server's clock.
+func (s *Server) Now() time.Time { return s.opts.Now() }
 
 // Serve marks the server healthy and blocks until it stops.
 func (s *Server) Serve(lis net.Listener) error {

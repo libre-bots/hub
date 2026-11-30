@@ -35,7 +35,7 @@ func (s *Service) WatchGuildSettings(req *hubv1.WatchGuildSettingsRequest, strea
 			if !ok {
 				return status.Error(codes.Unavailable, "subscription closed")
 			}
-			if !onShards(e.GuildID, req.Shards) {
+			if !discord.OnShards(e.GuildID, req.Shards) {
 				continue
 			}
 			row, err := s.q.GetGuildSettings(ctx, sqlc.GetGuildSettingsParams{Bot: bot, GuildID: int64(e.GuildID)})

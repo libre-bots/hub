@@ -105,7 +105,7 @@ func (s *Service) SyncGuilds(ctx context.Context, req *hubv1.SyncGuildsRequest) 
 		if err := discord.ValidateID(g.GuildId); err != nil {
 			return nil, err
 		}
-		if !onShards(g.GuildId, req.Shards) {
+		if !discord.OnShards(g.GuildId, req.Shards) {
 			return nil, reason.Error(codes.InvalidArgument, hubv1.Reason_REASON_INVALID_SHARDS, "guild not on the given shards")
 		}
 		locale, err := joinLocale(g.PreferredLocale)
@@ -195,16 +195,6 @@ func (s *Service) UpdateGuildSettings(ctx context.Context, req *hubv1.UpdateGuil
 		return nil, reason.Internal("publish settings change", err)
 	}
 	return &hubv1.UpdateGuildSettingsResponse{Settings: settings(row.GuildID, row.Locale)}, nil
-}
-
-func onShards(guildID uint64, set *hubv1.ShardSet) bool {
-	shard := discord.ShardOf(guildID, set.ShardCount)
-	for _, id := range set.ShardIds {
-		if id == shard {
-			return true
-		}
-	}
-	return false
 }
 
 func shardIDs(set *hubv1.ShardSet) []int64 {
