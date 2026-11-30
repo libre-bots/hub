@@ -56,13 +56,13 @@ the `.proto` file or the SQL query and run `make generate`.
 **The path of one call.** Take `GuildJoined`, which a bot makes when it joins a guild:
 
 ```
-proto/librebots/hub/v1/guilds.proto   declares GuildJoined in GuildService
+proto/librebots/hub/v1/guilds.proto        declares GuildJoined in GuildService
 bot calls GuildJoined on its client
-  -> internal/server/auth.go       checks the token and finds the bot
-  -> internal/server/recovery.go   turns a panic into an error for the bot
-  -> internal/server/logging.go    logs the call if it failed
-  -> internal/hub/guilds/guild_joined.go  the code of the call
-  -> internal/store/queries/guilds.sql, through internal/store/sqlc   the query that saves the guild
+  -> internal/server/auth.go               checks the token and finds the bot
+  -> internal/server/recovery.go           turns a panic into an error for the bot
+  -> internal/server/logging.go            logs the call if it failed
+  -> internal/hub/guilds/guild_joined.go   the code of the call
+  -> internal/store/sqlc                   runs the query from internal/store/queries/guilds.sql
   -> the answer goes back to the bot
 ```
 
@@ -75,8 +75,8 @@ generated interface still compiles, and the call then answers "unimplemented".
 - `cmd/hub`: the binary, with its subcommands and the configuration; it also schedules the hourly jobs
 - `internal/server`: the gRPC server and what surrounds every call: authentication, logging, errors. It also holds the
   checks of Discord ids, shards and locales, the change events for the watch streams and the bots' data owners
-- `internal/hub`: one folder per service, each with one file per call: `guilds`, `privacy` (with the 30-day clean-up),
-  `stats` (with the daily figures) and `info`
+- `internal/hub`: one folder per service, each with `service.go` and one file per call: `guilds`, `privacy` (with the
+  30-day clean-up), `stats` (with the daily figures) and `info`
 - `internal/store`: the database access, its queries and the generated code for them
 - `internal/testkit`: helpers for the tests
 - `migrations`: the database schema
