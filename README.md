@@ -113,9 +113,6 @@ answer only the bot named `starboard` in `HUB_BOT_TOKENS`. Other bots get `PERMI
 - `SetTiers`: replaces the display tiers of a guild.
 - `ResetSettings`: puts the named settings of a guild back to the defaults; with none named, deletes its whole config.
 
-`UpdateSettings`, `SetEmojis` and `SetTiers` need a guild the bot has reported as joined and has not left. For any
-other guild they answer `NOT_FOUND`, so a config only exists for guilds the 30-day clean-up knows.
-
 `EntryService`:
 
 - `GetEntry`: returns the entry of a message, found by the original, its post or the post's count message.
@@ -124,6 +121,10 @@ other guild they answer `NOT_FOUND`, so a config only exists for guilds the 30-d
 - `RemoveEntry`: handles a message whose original was deleted, and returns the post to delete, if any.
 - `MarkPostRemoved`: records that someone deleted a post or its count message by hand, and applies `on_post_deleted`.
 - `ListEntriesByAuthor`: lists the entries of the messages a user wrote.
+
+`UpdateSettings`, `SetEmojis` and `SetTiers` need a guild the bot has reported as joined and has not left, and so does
+`ReportStars` when a message gets its entry. For any other guild they answer `NOT_FOUND`, so configs and entries only
+exist for guilds the 30-day clean-up knows.
 
 A person's data is `starboard-entries`: the entries of messages they wrote. Moderator decisions on a message belong to
 the server and stay. A guild's data is `starboard-settings`, `starboard-emojis`, `starboard-tiers`,

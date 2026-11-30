@@ -350,7 +350,7 @@ const (
 type EntryServiceClient interface {
 	// Returns the entry of a message, found by the id of the original, of its post or of the post's count message; changes nothing.
 	GetEntry(ctx context.Context, in *GetEntryRequest, opts ...grpc.CallOption) (*GetEntryResponse, error)
-	// Sends the bot's own evaluation of a message and returns what the bot must do: nothing, create, update, delete or move the post. The hub decides in one transaction following the entry lifecycle.
+	// Sends the bot's own evaluation of a message and returns what the bot must do: nothing, create, update, delete or move the post. The hub decides in one transaction following the entry lifecycle. NOT_FOUND with REASON_GUILD_NOT_REGISTERED when the message would get its entry in a guild that is unknown or has left.
 	ReportStars(ctx context.Context, in *ReportStarsRequest, opts ...grpc.CallOption) (*ReportStarsResponse, error)
 	// Confirms that the claimed post was sent and returns the latest counts; kept is false when the claim was lost, or cleared a day after it was made, and the bot must delete the post; a repeated call with the confirmed post returns kept true. A report during the claim only stores counts, so the bot reports again when the returned counts differ from the ones the post was built with.
 	ConfirmPost(ctx context.Context, in *ConfirmPostRequest, opts ...grpc.CallOption) (*ConfirmPostResponse, error)
@@ -439,7 +439,7 @@ func (c *entryServiceClient) ListEntriesByAuthor(ctx context.Context, in *ListEn
 type EntryServiceServer interface {
 	// Returns the entry of a message, found by the id of the original, of its post or of the post's count message; changes nothing.
 	GetEntry(context.Context, *GetEntryRequest) (*GetEntryResponse, error)
-	// Sends the bot's own evaluation of a message and returns what the bot must do: nothing, create, update, delete or move the post. The hub decides in one transaction following the entry lifecycle.
+	// Sends the bot's own evaluation of a message and returns what the bot must do: nothing, create, update, delete or move the post. The hub decides in one transaction following the entry lifecycle. NOT_FOUND with REASON_GUILD_NOT_REGISTERED when the message would get its entry in a guild that is unknown or has left.
 	ReportStars(context.Context, *ReportStarsRequest) (*ReportStarsResponse, error)
 	// Confirms that the claimed post was sent and returns the latest counts; kept is false when the claim was lost, or cleared a day after it was made, and the bot must delete the post; a repeated call with the confirmed post returns kept true. A report during the claim only stores counts, so the bot reports again when the returned counts differ from the ones the post was built with.
 	ConfirmPost(context.Context, *ConfirmPostRequest) (*ConfirmPostResponse, error)

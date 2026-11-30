@@ -47,7 +47,17 @@ type storedEntry struct {
 func setup(t *testing.T) (starboardv1.EntryServiceClient, *testkit.Env) {
 	t.Helper()
 	env := testkit.New(t, testkit.WithServerSetup(starboard.Register))
+	join(t, env, testGuild)
 	return starboardv1.NewEntryServiceClient(env.Conn(t, starboard.Bot)), env
+}
+
+func join(t *testing.T, env *testkit.Env, guilds ...uint64) {
+	t.Helper()
+	c := hubv1.NewGuildServiceClient(env.Conn(t, starboard.Bot))
+	for _, guild := range guilds {
+		_, err := c.GuildJoined(context.Background(), &hubv1.GuildJoinedRequest{GuildId: guild})
+		require.NoError(t, err)
+	}
 }
 
 func requireReason(t *testing.T, err error, want hubv1.Reason) {

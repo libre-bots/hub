@@ -380,7 +380,7 @@ class EntryServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def ReportStars(self, request, context):
-        """Sends the bot's own evaluation of a message and returns what the bot must do: nothing, create, update, delete or move the post. The hub decides in one transaction following the entry lifecycle.
+        """Sends the bot's own evaluation of a message and returns what the bot must do: nothing, create, update, delete or move the post. The hub decides in one transaction following the entry lifecycle. NOT_FOUND with REASON_GUILD_NOT_REGISTERED when the message would get its entry in a guild that is unknown or has left.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')

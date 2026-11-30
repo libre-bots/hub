@@ -95,7 +95,7 @@ class EntryServiceStub:
     GetEntry: _aio.UnaryUnaryMultiCallable[_starboard_pb2.GetEntryRequest, _starboard_pb2.GetEntryResponse]
     """Returns the entry of a message, found by the id of the original, of its post or of the post's count message; changes nothing."""
     ReportStars: _aio.UnaryUnaryMultiCallable[_starboard_pb2.ReportStarsRequest, _starboard_pb2.ReportStarsResponse]
-    """Sends the bot's own evaluation of a message and returns what the bot must do: nothing, create, update, delete or move the post. The hub decides in one transaction following the entry lifecycle."""
+    """Sends the bot's own evaluation of a message and returns what the bot must do: nothing, create, update, delete or move the post. The hub decides in one transaction following the entry lifecycle. NOT_FOUND with REASON_GUILD_NOT_REGISTERED when the message would get its entry in a guild that is unknown or has left."""
     ConfirmPost: _aio.UnaryUnaryMultiCallable[_starboard_pb2.ConfirmPostRequest, _starboard_pb2.ConfirmPostResponse]
     """Confirms that the claimed post was sent and returns the latest counts; kept is false when the claim was lost, or cleared a day after it was made, and the bot must delete the post; a repeated call with the confirmed post returns kept true. A report during the claim only stores counts, so the bot reports again when the returned counts differ from the ones the post was built with."""
     RemoveEntry: _aio.UnaryUnaryMultiCallable[_starboard_pb2.RemoveEntryRequest, _starboard_pb2.RemoveEntryResponse]
@@ -124,7 +124,7 @@ class EntryServiceServicer(metaclass=_abc_1.ABCMeta):
         request: _starboard_pb2.ReportStarsRequest,
         context: _aio.ServicerContext[_starboard_pb2.ReportStarsRequest, _abc.Awaitable[_starboard_pb2.ReportStarsResponse]],
     ) -> _abc.Awaitable[_starboard_pb2.ReportStarsResponse]:
-        """Sends the bot's own evaluation of a message and returns what the bot must do: nothing, create, update, delete or move the post. The hub decides in one transaction following the entry lifecycle."""
+        """Sends the bot's own evaluation of a message and returns what the bot must do: nothing, create, update, delete or move the post. The hub decides in one transaction following the entry lifecycle. NOT_FOUND with REASON_GUILD_NOT_REGISTERED when the message would get its entry in a guild that is unknown or has left."""
 
     @_abc_1.abstractmethod
     def ConfirmPost(

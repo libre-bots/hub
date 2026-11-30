@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"google.golang.org/grpc/codes"
 
 	hubv1 "github.com/libre-bots/hub/gen/librebots/hub/v1"
 	starboardv1 "github.com/libre-bots/hub/gen/librebots/starboard/v1"
@@ -30,6 +31,7 @@ func (s *Service) ReportStars(ctx context.Context, req *starboardv1.ReportStarsR
 	count := int64(req.Upvotes) - int64(req.Downvotes)
 	reached := count >= int64(req.Required)
 	resp := &starboardv1.ReportStarsResponse{Action: starboardv1.Action_ACTION_NONE}
+	registered := true
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
 		guildID, messageID, board := int64(req.GuildId), int64(req.MessageId), int64(req.BoardChannelId)
@@ -64,6 +66,10 @@ func (s *Service) ReportStars(ctx context.Context, req *starboardv1.ReportStarsR
 
 		justClaimed := false
 		if !exists && reached && !frozen {
+			registered, err = q.IsGuildRegistered(ctx, sqlc.IsGuildRegisteredParams{Bot: server.MustClient(ctx).Bot, GuildID: guildID})
+			if err != nil || !registered {
+				return err
+			}
 			token, err := newClaimToken()
 			if err != nil {
 				return err
@@ -155,6 +161,9 @@ func (s *Service) ReportStars(ctx context.Context, req *starboardv1.ReportStarsR
 	})
 	if err != nil {
 		return nil, server.Internal("report stars", err)
+	}
+	if !registered {
+		return nil, server.Error(codes.NotFound, hubv1.Reason_REASON_GUILD_NOT_REGISTERED, "guild not registered")
 	}
 	return resp, nil
 }

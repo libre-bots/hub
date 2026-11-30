@@ -8,9 +8,13 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	hubv1 "github.com/libre-bots/hub/gen/librebots/hub/v1"
 	starboardv1 "github.com/libre-bots/hub/gen/librebots/starboard/v1"
+	"github.com/libre-bots/hub/internal/server"
+	"github.com/libre-bots/hub/internal/starboard"
 	"github.com/libre-bots/hub/internal/testkit"
 )
 
@@ -263,6 +267,46 @@ func TestReportStars(t *testing.T) {
 	})
 }
 
+func TestAnEntryIsOnlyCreatedForARegisteredGuild(t *testing.T) {
+	c, env := setup(t)
+	ctx := context.Background()
+	const guild = 20 << 22
+	in := func(message uint64, up uint32) *starboardv1.ReportStarsRequest {
+		req := stars(message, up, 0)
+		req.GuildId = guild
+		return req
+	}
+	requireNoEntry := func(message uint64) {
+		t.Helper()
+		resp, err := c.GetEntry(ctx, &starboardv1.GetEntryRequest{GuildId: guild, MessageId: message})
+		require.NoError(t, err)
+		require.Nil(t, resp.Entry)
+	}
+
+	_, err := hubv1.NewGuildServiceClient(env.Conn(t, "alpha")).GuildJoined(ctx, &hubv1.GuildJoinedRequest{GuildId: guild})
+	require.NoError(t, err)
+	_, err = c.ReportStars(ctx, in(1, 5))
+	requireNotRegistered(t, err)
+	requireNoEntry(1)
+	below, err := c.ReportStars(ctx, in(1, 2))
+	require.NoError(t, err)
+	require.Equal(t, starboardv1.Action_ACTION_NONE, below.Action)
+
+	join(t, env, guild)
+	created, err := c.ReportStars(ctx, in(1, 5))
+	require.NoError(t, err)
+	require.Equal(t, starboardv1.Action_ACTION_CREATE, created.Action)
+
+	_, err = hubv1.NewGuildServiceClient(env.Conn(t, starboard.Bot)).GuildLeft(ctx, &hubv1.GuildLeftRequest{GuildId: guild})
+	require.NoError(t, err)
+	_, err = c.ReportStars(ctx, in(2, 5))
+	requireNotRegistered(t, err)
+	requireNoEntry(2)
+	known, err := c.ReportStars(ctx, in(1, 6))
+	require.NoError(t, err)
+	require.EqualValues(t, 6, known.Entry.Upvotes)
+}
+
 func TestOnlyOneOfTwoConcurrentReportsCreates(t *testing.T) {
 	c, env := setup(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -460,4 +504,10 @@ func beginAnotherReportsInsert(ctx context.Context, t *testing.T, env *testkit.E
 		int64(testGuild), int64(testChannel), int64(testAuthor), int64(testBoard), env.Clock.Now())
 	require.NoError(t, err)
 	return tx
+}
+
+func requireNotRegistered(t *testing.T, err error) {
+	t.Helper()
+	require.Equal(t, codes.NotFound, status.Code(err), err)
+	require.Equal(t, hubv1.Reason_REASON_GUILD_NOT_REGISTERED, server.ReasonOf(err), err)
 }

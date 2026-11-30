@@ -76,6 +76,7 @@ func TestExportIdsAreStrings(t *testing.T) {
 	_, c, env := setup(t)
 	p := privacyClient(t, env)
 	const guild, channel, message uint64 = 1<<62 + 1<<22, 1<<60 + 3, 1<<61 + 7
+	join(t, env, guild)
 	req := stars(message, 4, 1)
 	req.GuildId, req.ChannelId = guild, channel
 	token := report(t, c, req).ClaimToken
@@ -213,12 +214,18 @@ func TestDeletingAGuildRemovesFlagsWrittenWhileItWaits(t *testing.T) {
 func setup(t *testing.T) (starboardv1.ConfigServiceClient, starboardv1.EntryServiceClient, *testkit.Env) {
 	t.Helper()
 	env := testkit.New(t, testkit.WithServerSetup(starboard.Register))
+	join(t, env, testGuild, gid(2))
 	conn := env.Conn(t, starboard.Bot)
-	for _, guild := range []uint64{testGuild, gid(2)} {
-		_, err := hubv1.NewGuildServiceClient(conn).GuildJoined(context.Background(), &hubv1.GuildJoinedRequest{GuildId: guild, MemberCount: 10})
+	return starboardv1.NewConfigServiceClient(conn), starboardv1.NewEntryServiceClient(conn), env
+}
+
+func join(t *testing.T, env *testkit.Env, guilds ...uint64) {
+	t.Helper()
+	c := hubv1.NewGuildServiceClient(env.Conn(t, starboard.Bot))
+	for _, guild := range guilds {
+		_, err := c.GuildJoined(context.Background(), &hubv1.GuildJoinedRequest{GuildId: guild, MemberCount: 10})
 		require.NoError(t, err)
 	}
-	return starboardv1.NewConfigServiceClient(conn), starboardv1.NewEntryServiceClient(conn), env
 }
 
 func privacyClient(t *testing.T, env *testkit.Env) hubv1.PrivacyServiceClient {
