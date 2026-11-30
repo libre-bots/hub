@@ -78,7 +78,6 @@ func (s *Service) WatchConfig(req *starboardv1.WatchConfigRequest, stream grpc.S
 	if err := stream.Send(&starboardv1.WatchConfigResponse{SnapshotDone: true}); err != nil {
 		return err
 	}
-	q := sqlc.New(s.pool)
 	for {
 		select {
 		case <-ctx.Done():
@@ -92,7 +91,7 @@ func (s *Service) WatchConfig(req *starboardv1.WatchConfigRequest, stream grpc.S
 			if !discord.OnShards(e.GuildID, req.Shards) {
 				continue
 			}
-			cfg, err := loadConfig(ctx, q, e.GuildID)
+			cfg, err := loadConfig(ctx, s.pool, e.GuildID)
 			if err != nil {
 				return reason.Internal("load config", err)
 			}

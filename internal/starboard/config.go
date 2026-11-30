@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	hubv1 "github.com/libre-bots/hub/gen/librebots/hub/v1"
@@ -167,37 +168,42 @@ func tierOf(threshold int32, unicode *string, customID *int64, color *int32) *st
 	return tier
 }
 
-func loadConfig(ctx context.Context, q *sqlc.Queries, guildID uint64) (*starboardv1.Config, error) {
-	row, err := q.GetStarboardSettings(ctx, int64(guildID))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	emojis, err := q.ListStarboardEmojis(ctx, sqlc.ListStarboardEmojisParams{GuildID: int64(guildID)})
-	if err != nil {
-		return nil, err
-	}
-	tiers, err := q.ListStarboardTiers(ctx, sqlc.ListStarboardTiersParams{GuildID: int64(guildID)})
-	if err != nil {
-		return nil, err
-	}
-	cfg := &starboardv1.Config{Settings: settingsOf(row)}
-	for _, e := range emojis {
-		cfg.Emojis = append(cfg.Emojis, boardEmojiOf(e.Unicode, e.CustomID, e.Kind))
-	}
-	for _, t := range tiers {
-		cfg.Tiers = append(cfg.Tiers, tierOf(t.Threshold, t.Unicode, t.CustomID, t.Color))
-	}
-	return cfg, nil
+func loadConfig(ctx context.Context, pool *pgxpool.Pool, guildID uint64) (*starboardv1.Config, error) {
+	var cfg *starboardv1.Config
+	err := pgx.BeginTxFunc(ctx, pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		row, err := q.GetStarboardSettings(ctx, int64(guildID))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		emojis, err := q.ListStarboardEmojis(ctx, sqlc.ListStarboardEmojisParams{GuildID: int64(guildID)})
+		if err != nil {
+			return err
+		}
+		tiers, err := q.ListStarboardTiers(ctx, sqlc.ListStarboardTiersParams{GuildID: int64(guildID)})
+		if err != nil {
+			return err
+		}
+		cfg = &starboardv1.Config{Settings: settingsOf(row)}
+		for _, e := range emojis {
+			cfg.Emojis = append(cfg.Emojis, boardEmojiOf(e.Unicode, e.CustomID, e.Kind))
+		}
+		for _, t := range tiers {
+			cfg.Tiers = append(cfg.Tiers, tierOf(t.Threshold, t.Unicode, t.CustomID, t.Color))
+		}
+		return nil
+	})
+	return cfg, err
 }
 
 func (s *Service) publishAndLoad(ctx context.Context, guildID uint64) (*starboardv1.Config, error) {
 	if err := s.notifier.Publish(ctx, notify.Event{Topic: TopicConfig, Bot: Bot, GuildID: guildID}); err != nil {
 		return nil, reason.Internal("publish config change", err)
 	}
-	cfg, err := loadConfig(ctx, sqlc.New(s.pool), guildID)
+	cfg, err := loadConfig(ctx, s.pool, guildID)
 	if err != nil {
 		return nil, reason.Internal("load config", err)
 	}
@@ -220,7 +226,7 @@ func (s *Service) GetConfig(ctx context.Context, req *starboardv1.GetConfigReque
 	if err := discord.ValidateID(req.GuildId); err != nil {
 		return nil, err
 	}
-	cfg, err := loadConfig(ctx, sqlc.New(s.pool), req.GuildId)
+	cfg, err := loadConfig(ctx, s.pool, req.GuildId)
 	if err != nil {
 		return nil, reason.Internal("load config", err)
 	}
