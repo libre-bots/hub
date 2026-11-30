@@ -4,13 +4,13 @@ import (
 	"context"
 	"sync"
 
-	"github.com/libre-bots/hub/internal/privacy"
+	"github.com/libre-bots/hub/internal/server"
 )
 
-// FakeOwner is a privacy.DataOwner with configurable answers. Set its fields before use.
+// FakeOwner is a server.DataOwner with configurable answers. Set its fields before use.
 type FakeOwner struct {
-	UserCounts    map[uint64][]privacy.CategoryCount
-	GuildCounts   map[uint64][]privacy.CategoryCount
+	UserCounts    map[uint64][]server.CategoryCount
+	GuildCounts   map[uint64][]server.CategoryCount
 	Exports       map[uint64]any
 	FailGuild     map[uint64]error
 	FailUser      map[uint64]error
@@ -20,7 +20,7 @@ type FakeOwner struct {
 	mu sync.Mutex
 }
 
-func (f *FakeOwner) CountUser(_ context.Context, id uint64) ([]privacy.CategoryCount, error) {
+func (f *FakeOwner) CountUser(_ context.Context, id uint64) ([]server.CategoryCount, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.UserCounts[id], nil
@@ -32,7 +32,7 @@ func (f *FakeOwner) ExportUser(_ context.Context, id uint64) (any, error) {
 	return f.Exports[id], nil
 }
 
-func (f *FakeOwner) DeleteUser(_ context.Context, id uint64) ([]privacy.CategoryCount, error) {
+func (f *FakeOwner) DeleteUser(_ context.Context, id uint64) ([]server.CategoryCount, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.FailUser[id]; err != nil {
@@ -42,13 +42,13 @@ func (f *FakeOwner) DeleteUser(_ context.Context, id uint64) ([]privacy.Category
 	return f.UserCounts[id], nil
 }
 
-func (f *FakeOwner) CountGuild(_ context.Context, id uint64) ([]privacy.CategoryCount, error) {
+func (f *FakeOwner) CountGuild(_ context.Context, id uint64) ([]server.CategoryCount, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.GuildCounts[id], nil
 }
 
-func (f *FakeOwner) DeleteGuild(_ context.Context, id uint64) ([]privacy.CategoryCount, error) {
+func (f *FakeOwner) DeleteGuild(_ context.Context, id uint64) ([]server.CategoryCount, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.FailGuild[id]; err != nil {
