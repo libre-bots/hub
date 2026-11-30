@@ -2,6 +2,7 @@ package starboard
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"time"
 
@@ -107,33 +108,35 @@ func (o *Owner) DeleteGuild(ctx context.Context, guildID uint64) ([]privacy.Cate
 	err := pgx.BeginFunc(ctx, o.pool, func(tx pgx.Tx) (err error) {
 		q := sqlc.New(tx)
 		if settings, err = q.DeleteStarboardGuildSettings(ctx, id); err != nil {
-			return err
+			return fmt.Errorf("delete settings: %w", err)
 		}
 		if emojis, err = q.DeleteStarboardGuildEmojis(ctx, id); err != nil {
-			return err
+			return fmt.Errorf("delete emojis: %w", err)
 		}
 		if tiers, err = q.DeleteStarboardGuildTiers(ctx, id); err != nil {
-			return err
+			return fmt.Errorf("delete tiers: %w", err)
 		}
 		if flags, err = q.DeleteStarboardGuildMessageFlags(ctx, id); err != nil {
-			return err
+			return fmt.Errorf("delete message flags: %w", err)
 		}
-		entries, err = q.DeleteStarboardGuildEntries(ctx, id)
-		return err
+		if entries, err = q.DeleteStarboardGuildEntries(ctx, id); err != nil {
+			return fmt.Errorf("delete entries: %w", err)
+		}
+		return nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("delete starboard data: %w", err)
 	}
 	if settings > 0 {
 		if err := o.notifier.Publish(ctx, notify.Event{Topic: TopicConfig, Bot: Bot, GuildID: guildID}); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("publish removed config: %w", err)
 		}
 	}
 	// A freeze that held an entry lock may have written flags after the first delete; deleting them
 	// inside the transaction would lock flags after entries and deadlock with ReportStars.
 	late, err := sqlc.New(o.pool).DeleteStarboardGuildMessageFlags(ctx, id)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("delete late message flags: %w", err)
 	}
 	flags += late
 	return guildCategories(settings, emojis, tiers, entries, flags), nil
