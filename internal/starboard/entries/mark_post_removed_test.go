@@ -3,6 +3,7 @@ package entries_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -125,4 +126,36 @@ func TestMarkPostRemovedActions(t *testing.T) {
 		requireReason(t, err, hubv1.Reason_REASON_INVALID_SETTING)
 		require.Equal(t, "posted", stored(t, env, 8).State)
 	})
+}
+
+func TestARepostClaimGivenAfterWaitingOnTheEntryStartsAfterTheWait(t *testing.T) {
+	c, env := setup(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	post(t, c, 1)
+
+	tx, err := env.Pool.Begin(ctx)
+	require.NoError(t, err)
+	defer tx.Rollback(ctx) //nolint:errcheck
+	_, err = tx.Exec(ctx, `SELECT 1 FROM starboard_entries WHERE guild_id = $1 AND message_id = 1 FOR UPDATE`, int64(testGuild))
+	require.NoError(t, err)
+
+	done := make(chan *starboardv1.MarkPostRemovedResponse, 1)
+	go func() {
+		resp, err := c.MarkPostRemoved(ctx, &starboardv1.MarkPostRemovedRequest{
+			GuildId: testGuild, MessageId: postOf(1).MessageId, OnPostDeleted: starboardv1.OnPostDeleted_ON_POST_DELETED_REPOST,
+		})
+		if err != nil {
+			resp = nil
+		}
+		done <- resp
+	}()
+	waitForACallBlockedOnALock(t, env)
+	env.Clock.Advance(2 * time.Minute)
+	require.NoError(t, tx.Commit(ctx))
+
+	resp := <-done
+	require.NotNil(t, resp)
+	require.Equal(t, starboardv1.Action_ACTION_CREATE, resp.Action)
+	require.True(t, env.Clock.Now().Equal(*stored(t, env, 1).ClaimedAt))
 }

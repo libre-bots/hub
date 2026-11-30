@@ -32,7 +32,6 @@ func (s *Service) ReportStars(ctx context.Context, req *starboardv1.ReportStarsR
 	resp := &starboardv1.ReportStarsResponse{Action: starboardv1.Action_ACTION_NONE}
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
-		now := s.now()
 		guildID, messageID, board := int64(req.GuildId), int64(req.MessageId), int64(req.BoardChannelId)
 		upvotes, downvotes := int32(req.Upvotes), int32(req.Downvotes)
 
@@ -59,6 +58,8 @@ func (s *Service) ReportStars(ctx context.Context, req *starboardv1.ReportStarsR
 		if err := readNewFlags(); err != nil {
 			return err
 		}
+		// Read after the locks: a claim counts from when it is given, however long the wait was.
+		now := s.now()
 		frozen := flags.Frozen || flags.Trashed
 
 		inserted := false
@@ -84,6 +85,7 @@ func (s *Service) ReportStars(ctx context.Context, req *starboardv1.ReportStarsR
 				if err := readNewFlags(); err != nil {
 					return err
 				}
+				now = s.now()
 				frozen = flags.Frozen || flags.Trashed
 			default:
 				return err

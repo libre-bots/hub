@@ -263,6 +263,8 @@ func TestReportStars(t *testing.T) {
 
 func TestOnlyOneOfTwoConcurrentReportsCreates(t *testing.T) {
 	c, env := setup(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
 	const workers = 20
 	start := make(chan struct{})
 	actions := make([]starboardv1.Action, workers)
@@ -273,7 +275,7 @@ func TestOnlyOneOfTwoConcurrentReportsCreates(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			resp, err := c.ReportStars(context.Background(), stars(1, 5, 0))
+			resp, err := c.ReportStars(ctx, stars(1, 5, 0))
 			errs[i] = err
 			if err == nil {
 				actions[i] = resp.Action
@@ -341,7 +343,8 @@ func TestFrozenFlagsOutliveTheEntry(t *testing.T) {
 
 func TestAReportWaitingOnTheEntryDoesNotPostAMessageFrozenMeanwhile(t *testing.T) {
 	c, env := setup(t)
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
 	turnOff(t, c, 1)
 
 	tx, err := env.Pool.Begin(ctx)
@@ -354,21 +357,8 @@ func TestAReportWaitingOnTheEntryDoesNotPostAMessageFrozenMeanwhile(t *testing.T
 		int64(testGuild), env.Clock.Now())
 	require.NoError(t, err)
 
-	done := make(chan *starboardv1.ReportStarsResponse, 1)
-	go func() {
-		resp, err := c.ReportStars(ctx, stars(1, 5, 0))
-		if err != nil {
-			resp = nil
-		}
-		done <- resp
-	}()
-	require.Eventually(t, func() bool {
-		var waiting bool
-		err := env.Pool.QueryRow(ctx, `
-			SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%FOR UPDATE%'
-				AND pid <> pg_backend_pid())`).Scan(&waiting)
-		return err == nil && waiting
-	}, 10*time.Second, 20*time.Millisecond)
+	done := reportInBackground(ctx, c, stars(1, 5, 0))
+	waitForACallBlockedOnALock(t, env)
 	require.NoError(t, tx.Commit(ctx))
 
 	resp := <-done
@@ -377,8 +367,70 @@ func TestAReportWaitingOnTheEntryDoesNotPostAMessageFrozenMeanwhile(t *testing.T
 	require.Equal(t, "off", stored(t, env, 1).State)
 }
 
+func TestAClaimGivenAfterWaitingOnTheEntryStartsAfterTheWait(t *testing.T) {
+	c, env := setup(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	turnOff(t, c, 1)
+
+	tx, err := env.Pool.Begin(ctx)
+	require.NoError(t, err)
+	defer tx.Rollback(ctx) //nolint:errcheck
+	_, err = tx.Exec(ctx, `SELECT 1 FROM starboard_entries WHERE guild_id = $1 AND message_id = 1 FOR UPDATE`, int64(testGuild))
+	require.NoError(t, err)
+
+	done := reportInBackground(ctx, c, stars(1, 5, 0))
+	waitForACallBlockedOnALock(t, env)
+	env.Clock.Advance(2 * time.Minute)
+	require.NoError(t, tx.Commit(ctx))
+
+	resp := <-done
+	require.NotNil(t, resp)
+	require.Equal(t, starboardv1.Action_ACTION_CREATE, resp.Action)
+	require.True(t, env.Clock.Now().Equal(*stored(t, env, 1).ClaimedAt))
+	require.Equal(t, starboardv1.Action_ACTION_NONE, report(t, c, stars(1, 5, 0)).Action)
+}
+
+func TestAReportWaitingOnAnotherReportsInsertDecidesWithTheTimeAfterTheWait(t *testing.T) {
+	c, env := setup(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	tx, err := env.Pool.Begin(ctx)
+	require.NoError(t, err)
+	defer tx.Rollback(ctx) //nolint:errcheck
+	_, err = tx.Exec(ctx, `
+		INSERT INTO starboard_entries (guild_id, message_id, channel_id, author_id, upvotes, board_channel_id, state,
+			claim_token, claimed_at, created_at, updated_at)
+		VALUES ($1, 1, $2, $3, 5, $4, 'claimed', 7, $5, $5, $5)`,
+		int64(testGuild), int64(testChannel), int64(testAuthor), int64(testBoard), env.Clock.Now())
+	require.NoError(t, err)
+
+	done := reportInBackground(ctx, c, stars(1, 5, 0))
+	waitForACallBlockedOnALock(t, env)
+	env.Clock.Advance(2 * time.Minute)
+	require.NoError(t, tx.Commit(ctx))
+
+	resp := <-done
+	require.NotNil(t, resp)
+	require.Equal(t, starboardv1.Action_ACTION_CREATE, resp.Action)
+	require.True(t, env.Clock.Now().Equal(*stored(t, env, 1).ClaimedAt))
+}
+
 func turnOff(t *testing.T, c starboardv1.EntryServiceClient, message uint64) {
 	t.Helper()
 	post(t, c, message)
 	require.Equal(t, starboardv1.Action_ACTION_DELETE, report(t, c, stars(message, 2, 0)).Action)
+}
+
+func reportInBackground(ctx context.Context, c starboardv1.EntryServiceClient, req *starboardv1.ReportStarsRequest) <-chan *starboardv1.ReportStarsResponse {
+	done := make(chan *starboardv1.ReportStarsResponse, 1)
+	go func() {
+		resp, err := c.ReportStars(ctx, req)
+		if err != nil {
+			resp = nil
+		}
+		done <- resp
+	}()
+	return done
 }

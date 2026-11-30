@@ -44,7 +44,7 @@ type ConfigServiceClient interface {
 	SetEmojis(ctx context.Context, in *SetEmojisRequest, opts ...grpc.CallOption) (*SetEmojisResponse, error)
 	// Replaces the display tiers of the guild; returns the new config. INVALID_ARGUMENT for an invalid threshold or more tiers than the limit allows.
 	SetTiers(ctx context.Context, in *SetTiersRequest, opts ...grpc.CallOption) (*SetTiersResponse, error)
-	// Resets the named settings to their defaults and returns the new config. With no names it deletes the guild's whole config (settings, emojis, tiers), returns none, and the watch announces the guild as removed.
+	// Resets the named settings to their defaults and returns the new config. With no names it deletes the guild's whole config (settings, emojis, tiers), returns a response without a config, and the watch announces the guild as removed.
 	ResetSettings(ctx context.Context, in *ResetSettingsRequest, opts ...grpc.CallOption) (*ResetSettingsResponse, error)
 }
 
@@ -142,7 +142,7 @@ type ConfigServiceServer interface {
 	SetEmojis(context.Context, *SetEmojisRequest) (*SetEmojisResponse, error)
 	// Replaces the display tiers of the guild; returns the new config. INVALID_ARGUMENT for an invalid threshold or more tiers than the limit allows.
 	SetTiers(context.Context, *SetTiersRequest) (*SetTiersResponse, error)
-	// Resets the named settings to their defaults and returns the new config. With no names it deletes the guild's whole config (settings, emojis, tiers), returns none, and the watch announces the guild as removed.
+	// Resets the named settings to their defaults and returns the new config. With no names it deletes the guild's whole config (settings, emojis, tiers), returns a response without a config, and the watch announces the guild as removed.
 	ResetSettings(context.Context, *ResetSettingsRequest) (*ResetSettingsResponse, error)
 	mustEmbedUnimplementedConfigServiceServer()
 }
@@ -356,7 +356,7 @@ type EntryServiceClient interface {
 	ConfirmPost(ctx context.Context, in *ConfirmPostRequest, opts ...grpc.CallOption) (*ConfirmPostResponse, error)
 	// For a deleted original only. With delete_post it deletes the entry and the message's moderator flags and returns the post to delete; without it the post stays and the counts no longer change.
 	RemoveEntry(ctx context.Context, in *RemoveEntryRequest, opts ...grpc.CallOption) (*RemoveEntryResponse, error)
-	// Records that the post, or its count message, was deleted by hand: the entry goes off and on_post_deleted applies; the response is ACTION_CREATE with a claim when it is ON_POST_DELETED_REPOST.
+	// Records that the post, or its count message, was deleted by hand: the entry goes off and on_post_deleted applies. ON_POST_DELETED_REPOST answers with ACTION_CREATE and a claim, but with ACTION_NONE when the message is frozen or trashed or its original was deleted, so the bot posts again only on ACTION_CREATE.
 	MarkPostRemoved(ctx context.Context, in *MarkPostRemovedRequest, opts ...grpc.CallOption) (*MarkPostRemovedResponse, error)
 	// Lists every entry whose message the person wrote, for the deletion hook: the bot deletes the person's posts, then calls PrivacyService.DeleteUserData, which removes the entries and keeps the moderator flags.
 	ListEntriesByAuthor(ctx context.Context, in *ListEntriesByAuthorRequest, opts ...grpc.CallOption) (*ListEntriesByAuthorResponse, error)
@@ -445,7 +445,7 @@ type EntryServiceServer interface {
 	ConfirmPost(context.Context, *ConfirmPostRequest) (*ConfirmPostResponse, error)
 	// For a deleted original only. With delete_post it deletes the entry and the message's moderator flags and returns the post to delete; without it the post stays and the counts no longer change.
 	RemoveEntry(context.Context, *RemoveEntryRequest) (*RemoveEntryResponse, error)
-	// Records that the post, or its count message, was deleted by hand: the entry goes off and on_post_deleted applies; the response is ACTION_CREATE with a claim when it is ON_POST_DELETED_REPOST.
+	// Records that the post, or its count message, was deleted by hand: the entry goes off and on_post_deleted applies. ON_POST_DELETED_REPOST answers with ACTION_CREATE and a claim, but with ACTION_NONE when the message is frozen or trashed or its original was deleted, so the bot posts again only on ACTION_CREATE.
 	MarkPostRemoved(context.Context, *MarkPostRemovedRequest) (*MarkPostRemovedResponse, error)
 	// Lists every entry whose message the person wrote, for the deletion hook: the bot deletes the person's posts, then calls PrivacyService.DeleteUserData, which removes the entries and keeps the moderator flags.
 	ListEntriesByAuthor(context.Context, *ListEntriesByAuthorRequest) (*ListEntriesByAuthorResponse, error)

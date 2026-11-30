@@ -109,7 +109,7 @@ class ConfigServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def ResetSettings(self, request, context):
-        """Resets the named settings to their defaults and returns the new config. With no names it deletes the guild's whole config (settings, emojis, tiers), returns none, and the watch announces the guild as removed.
+        """Resets the named settings to their defaults and returns the new config. With no names it deletes the guild's whole config (settings, emojis, tiers), returns a response without a config, and the watch announces the guild as removed.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -401,7 +401,7 @@ class EntryServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def MarkPostRemoved(self, request, context):
-        """Records that the post, or its count message, was deleted by hand: the entry goes off and on_post_deleted applies; the response is ACTION_CREATE with a claim when it is ON_POST_DELETED_REPOST.
+        """Records that the post, or its count message, was deleted by hand: the entry goes off and on_post_deleted applies. ON_POST_DELETED_REPOST answers with ACTION_CREATE and a claim, but with ACTION_NONE when the message is frozen or trashed or its original was deleted, so the bot posts again only on ACTION_CREATE.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')

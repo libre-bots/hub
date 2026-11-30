@@ -29,7 +29,7 @@ class ConfigServiceStub:
     SetTiers: _aio.UnaryUnaryMultiCallable[_starboard_pb2.SetTiersRequest, _starboard_pb2.SetTiersResponse]
     """Replaces the display tiers of the guild; returns the new config. INVALID_ARGUMENT for an invalid threshold or more tiers than the limit allows."""
     ResetSettings: _aio.UnaryUnaryMultiCallable[_starboard_pb2.ResetSettingsRequest, _starboard_pb2.ResetSettingsResponse]
-    """Resets the named settings to their defaults and returns the new config. With no names it deletes the guild's whole config (settings, emojis, tiers), returns none, and the watch announces the guild as removed."""
+    """Resets the named settings to their defaults and returns the new config. With no names it deletes the guild's whole config (settings, emojis, tiers), returns a response without a config, and the watch announces the guild as removed."""
 
 class ConfigServiceServicer(metaclass=_abc_1.ABCMeta):
     """The starboard bot's configuration of each guild. Only the bot named starboard in HUB_BOT_TOKENS may call it; others
@@ -82,7 +82,7 @@ class ConfigServiceServicer(metaclass=_abc_1.ABCMeta):
         request: _starboard_pb2.ResetSettingsRequest,
         context: _aio.ServicerContext[_starboard_pb2.ResetSettingsRequest, _abc.Awaitable[_starboard_pb2.ResetSettingsResponse]],
     ) -> _abc.Awaitable[_starboard_pb2.ResetSettingsResponse]:
-        """Resets the named settings to their defaults and returns the new config. With no names it deletes the guild's whole config (settings, emojis, tiers), returns none, and the watch announces the guild as removed."""
+        """Resets the named settings to their defaults and returns the new config. With no names it deletes the guild's whole config (settings, emojis, tiers), returns a response without a config, and the watch announces the guild as removed."""
 
 def add_ConfigServiceServicer_to_server(servicer: ConfigServiceServicer, server: _aio.Server) -> None: ...
 
@@ -101,7 +101,7 @@ class EntryServiceStub:
     RemoveEntry: _aio.UnaryUnaryMultiCallable[_starboard_pb2.RemoveEntryRequest, _starboard_pb2.RemoveEntryResponse]
     """For a deleted original only. With delete_post it deletes the entry and the message's moderator flags and returns the post to delete; without it the post stays and the counts no longer change."""
     MarkPostRemoved: _aio.UnaryUnaryMultiCallable[_starboard_pb2.MarkPostRemovedRequest, _starboard_pb2.MarkPostRemovedResponse]
-    """Records that the post, or its count message, was deleted by hand: the entry goes off and on_post_deleted applies; the response is ACTION_CREATE with a claim when it is ON_POST_DELETED_REPOST."""
+    """Records that the post, or its count message, was deleted by hand: the entry goes off and on_post_deleted applies. ON_POST_DELETED_REPOST answers with ACTION_CREATE and a claim, but with ACTION_NONE when the message is frozen or trashed or its original was deleted, so the bot posts again only on ACTION_CREATE."""
     ListEntriesByAuthor: _aio.UnaryUnaryMultiCallable[_starboard_pb2.ListEntriesByAuthorRequest, _starboard_pb2.ListEntriesByAuthorResponse]
     """Lists every entry whose message the person wrote, for the deletion hook: the bot deletes the person's posts, then calls PrivacyService.DeleteUserData, which removes the entries and keeps the moderator flags."""
 
@@ -148,7 +148,7 @@ class EntryServiceServicer(metaclass=_abc_1.ABCMeta):
         request: _starboard_pb2.MarkPostRemovedRequest,
         context: _aio.ServicerContext[_starboard_pb2.MarkPostRemovedRequest, _abc.Awaitable[_starboard_pb2.MarkPostRemovedResponse]],
     ) -> _abc.Awaitable[_starboard_pb2.MarkPostRemovedResponse]:
-        """Records that the post, or its count message, was deleted by hand: the entry goes off and on_post_deleted applies; the response is ACTION_CREATE with a claim when it is ON_POST_DELETED_REPOST."""
+        """Records that the post, or its count message, was deleted by hand: the entry goes off and on_post_deleted applies. ON_POST_DELETED_REPOST answers with ACTION_CREATE and a claim, but with ACTION_NONE when the message is frozen or trashed or its original was deleted, so the bot posts again only on ACTION_CREATE."""
 
     @_abc_1.abstractmethod
     def ListEntriesByAuthor(

@@ -726,7 +726,7 @@ class SetEmojisRequest(_message.Message):
     guild_id: _builtins.int
     """The guild whose emojis are replaced."""
     scope: _builtins.int
-    """0 for the guild's base settings; overrides use their id from stage 2."""
+    """0 for the guild's base settings. Other values are reserved for overrides and get INVALID_ARGUMENT with REASON_INVALID_SETTING."""
     @_builtins.property
     def emojis(self) -> _containers.RepeatedCompositeFieldContainer[Global___BoardEmoji]:
         """The new emojis in order, at most 10; empty removes them all."""
@@ -778,7 +778,7 @@ class SetTiersRequest(_message.Message):
     guild_id: _builtins.int
     """The guild whose tiers are replaced."""
     scope: _builtins.int
-    """0 for the guild's base settings; overrides use their id from stage 2."""
+    """0 for the guild's base settings. Other values are reserved for overrides and get INVALID_ARGUMENT with REASON_INVALID_SETTING."""
     @_builtins.property
     def tiers(self) -> _containers.RepeatedCompositeFieldContainer[Global___Tier]:
         """The new tiers, at most 10; empty removes them all."""
@@ -830,7 +830,7 @@ class ResetSettingsRequest(_message.Message):
     guild_id: _builtins.int
     """The guild whose settings are reset."""
     scope: _builtins.int
-    """0 for the guild's base settings; overrides use their id from stage 2."""
+    """0 for the guild's base settings. Other values are reserved for overrides and get INVALID_ARGUMENT with REASON_INVALID_SETTING."""
     @_builtins.property
     def fields(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]:
         """Names of the settings to reset; empty deletes the guild's whole config."""

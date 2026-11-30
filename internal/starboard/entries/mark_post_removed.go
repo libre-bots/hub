@@ -29,7 +29,6 @@ func (s *Service) MarkPostRemoved(ctx context.Context, req *starboardv1.MarkPost
 	resp := &starboardv1.MarkPostRemovedResponse{Action: starboardv1.Action_ACTION_NONE}
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
-		now := s.now()
 		messageID, err := q.FindStarboardEntryMessageByPost(ctx, sqlc.FindStarboardEntryMessageByPostParams{GuildID: guildID, ID: postID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
@@ -59,6 +58,8 @@ func (s *Service) MarkPostRemoved(ctx context.Context, req *starboardv1.MarkPost
 			}
 		}
 
+		// Read after the locks: a claim counts from when it is given, however long the wait was.
+		now := s.now()
 		entry, err = q.TurnStarboardEntryOff(ctx, sqlc.TurnStarboardEntryOffParams{
 			GuildID: guildID, MessageID: messageID, Upvotes: entry.Upvotes, Downvotes: entry.Downvotes, Now: now,
 		})

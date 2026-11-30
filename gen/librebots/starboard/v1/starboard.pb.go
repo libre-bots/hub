@@ -1537,7 +1537,7 @@ type SetEmojisRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The guild whose emojis are replaced.
 	GuildId uint64 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
-	// 0 for the guild's base settings; overrides use their id from stage 2.
+	// 0 for the guild's base settings. Other values are reserved for overrides and get INVALID_ARGUMENT with REASON_INVALID_SETTING.
 	Scope uint64 `protobuf:"varint,2,opt,name=scope,proto3" json:"scope,omitempty"`
 	// The new emojis in order, at most 10; empty removes them all.
 	Emojis        []*BoardEmoji `protobuf:"bytes,3,rep,name=emojis,proto3" json:"emojis,omitempty"`
@@ -1645,7 +1645,7 @@ type SetTiersRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The guild whose tiers are replaced.
 	GuildId uint64 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
-	// 0 for the guild's base settings; overrides use their id from stage 2.
+	// 0 for the guild's base settings. Other values are reserved for overrides and get INVALID_ARGUMENT with REASON_INVALID_SETTING.
 	Scope uint64 `protobuf:"varint,2,opt,name=scope,proto3" json:"scope,omitempty"`
 	// The new tiers, at most 10; empty removes them all.
 	Tiers         []*Tier `protobuf:"bytes,3,rep,name=tiers,proto3" json:"tiers,omitempty"`
@@ -1753,7 +1753,7 @@ type ResetSettingsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The guild whose settings are reset.
 	GuildId uint64 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
-	// 0 for the guild's base settings; overrides use their id from stage 2.
+	// 0 for the guild's base settings. Other values are reserved for overrides and get INVALID_ARGUMENT with REASON_INVALID_SETTING.
 	Scope uint64 `protobuf:"varint,2,opt,name=scope,proto3" json:"scope,omitempty"`
 	// Names of the settings to reset; empty deletes the guild's whole config.
 	Fields        []string `protobuf:"bytes,3,rep,name=fields,proto3" json:"fields,omitempty"`

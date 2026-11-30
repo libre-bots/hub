@@ -154,3 +154,13 @@ func postForward(t *testing.T, c starboardv1.EntryServiceClient, message uint64)
 	p.CountMessageId = message + 9000
 	require.True(t, confirm(t, c, message, claim(t, c, message), p).Kept)
 }
+
+func waitForACallBlockedOnALock(t *testing.T, env *testkit.Env) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		var waiting bool
+		err := env.Pool.QueryRow(context.Background(), `
+			SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND pid <> pg_backend_pid())`).Scan(&waiting)
+		return err == nil && waiting
+	}, 10*time.Second, 20*time.Millisecond)
+}
