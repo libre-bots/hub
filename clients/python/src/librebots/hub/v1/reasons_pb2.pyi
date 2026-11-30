@@ -27,6 +27,10 @@ class _ReasonEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_Reason.ValueTy
     REASON_INVALID_SHARDS: _Reason.ValueType  # 2
     REASON_INVALID_LOCALE: _Reason.ValueType  # 3
     REASON_GUILD_NOT_REGISTERED: _Reason.ValueType  # 4
+    REASON_INVALID_EMOJI: _Reason.ValueType  # 5
+    REASON_INVALID_THRESHOLD: _Reason.ValueType  # 6
+    REASON_LIMIT_REACHED: _Reason.ValueType  # 7
+    REASON_INVALID_SETTING: _Reason.ValueType  # 8
 
 class Reason(_Reason, metaclass=_ReasonEnumTypeWrapper): ...
 
@@ -35,4 +39,8 @@ REASON_INVALID_ID: Reason.ValueType  # 1
 REASON_INVALID_SHARDS: Reason.ValueType  # 2
 REASON_INVALID_LOCALE: Reason.ValueType  # 3
 REASON_GUILD_NOT_REGISTERED: Reason.ValueType  # 4
+REASON_INVALID_EMOJI: Reason.ValueType  # 5
+REASON_INVALID_THRESHOLD: Reason.ValueType  # 6
+REASON_LIMIT_REACHED: Reason.ValueType  # 7
+REASON_INVALID_SETTING: Reason.ValueType  # 8
 Global___Reason: _TypeAlias = Reason  # noqa: Y015

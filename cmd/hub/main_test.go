@@ -35,6 +35,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	hubv1 "github.com/libre-bots/hub/gen/librebots/hub/v1"
+	starboardv1 "github.com/libre-bots/hub/gen/librebots/starboard/v1"
 	"github.com/libre-bots/hub/internal/server"
 	"github.com/libre-bots/hub/internal/testkit"
 )
@@ -130,6 +131,22 @@ func TestServeAnswersAuthenticatedCalls(t *testing.T) {
 	info, err := hubv1.NewInfoServiceClient(conn).GetInfo(ctx, &hubv1.GetInfoRequest{})
 	require.NoError(t, err)
 	assert.Equal(t, "dev", info.Version)
+}
+
+func TestServeRegistersTheStarboardService(t *testing.T) {
+	r := startHub(t, map[string]string{
+		"HUB_BOT_TOKENS": "starboard=" + server.HashToken("starboard-token") + ",example=" + server.HashToken("dev-token"),
+	})
+	client := starboardv1.NewConfigServiceClient(dial(t, r.addr, insecure.NewCredentials()))
+	request := &starboardv1.GetConfigRequest{GuildId: 8388608}
+
+	ctx := metadata.AppendToOutgoingContext(t.Context(), "authorization", "Bearer starboard-token")
+	_, err := client.GetConfig(ctx, request)
+	require.NoError(t, err)
+
+	ctx = metadata.AppendToOutgoingContext(t.Context(), "authorization", "Bearer dev-token")
+	_, err = client.GetConfig(ctx, request)
+	assert.Equal(t, codes.PermissionDenied, status.Code(err))
 }
 
 func TestServeStopsWhenContextEnds(t *testing.T) {
