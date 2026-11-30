@@ -29,6 +29,10 @@ const (
 	Reason_REASON_INVALID_SHARDS       Reason = 2
 	Reason_REASON_INVALID_LOCALE       Reason = 3
 	Reason_REASON_GUILD_NOT_REGISTERED Reason = 4
+	Reason_REASON_INVALID_EMOJI        Reason = 5
+	Reason_REASON_INVALID_THRESHOLD    Reason = 6
+	Reason_REASON_LIMIT_REACHED        Reason = 7
+	Reason_REASON_INVALID_SETTING      Reason = 8
 )
 
 // Enum value maps for Reason.
@@ -39,6 +43,10 @@ var (
 		2: "REASON_INVALID_SHARDS",
 		3: "REASON_INVALID_LOCALE",
 		4: "REASON_GUILD_NOT_REGISTERED",
+		5: "REASON_INVALID_EMOJI",
+		6: "REASON_INVALID_THRESHOLD",
+		7: "REASON_LIMIT_REACHED",
+		8: "REASON_INVALID_SETTING",
 	}
 	Reason_value = map[string]int32{
 		"REASON_UNSPECIFIED":          0,
@@ -46,6 +54,10 @@ var (
 		"REASON_INVALID_SHARDS":       2,
 		"REASON_INVALID_LOCALE":       3,
 		"REASON_GUILD_NOT_REGISTERED": 4,
+		"REASON_INVALID_EMOJI":        5,
+		"REASON_INVALID_THRESHOLD":    6,
+		"REASON_LIMIT_REACHED":        7,
+		"REASON_INVALID_SETTING":      8,
 	}
 )
 
@@ -80,13 +92,17 @@ var File_librebots_hub_v1_reasons_proto protoreflect.FileDescriptor
 
 const file_librebots_hub_v1_reasons_proto_rawDesc = "" +
 	"\n" +
-	"\x1elibrebots/hub/v1/reasons.proto\x12\x10librebots.hub.v1*\x8e\x01\n" +
+	"\x1elibrebots/hub/v1/reasons.proto\x12\x10librebots.hub.v1*\xfc\x01\n" +
 	"\x06Reason\x12\x16\n" +
 	"\x12REASON_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11REASON_INVALID_ID\x10\x01\x12\x19\n" +
 	"\x15REASON_INVALID_SHARDS\x10\x02\x12\x19\n" +
 	"\x15REASON_INVALID_LOCALE\x10\x03\x12\x1f\n" +
-	"\x1bREASON_GUILD_NOT_REGISTERED\x10\x04B\xbc\x01\n" +
+	"\x1bREASON_GUILD_NOT_REGISTERED\x10\x04\x12\x18\n" +
+	"\x14REASON_INVALID_EMOJI\x10\x05\x12\x1c\n" +
+	"\x18REASON_INVALID_THRESHOLD\x10\x06\x12\x18\n" +
+	"\x14REASON_LIMIT_REACHED\x10\a\x12\x1a\n" +
+	"\x16REASON_INVALID_SETTING\x10\bB\xbc\x01\n" +
 	"\x14com.librebots.hub.v1B\fReasonsProtoP\x01Z4github.com/libre-bots/hub/gen/librebots/hub/v1;hubv1\xa2\x02\x03LHX\xaa\x02\x10Librebots.Hub.V1\xca\x02\x10Librebots\\Hub\\V1\xe2\x02\x1cLibrebots\\Hub\\V1\\GPBMetadata\xea\x02\x12Librebots::Hub::V1b\x06proto3"
 
 var (

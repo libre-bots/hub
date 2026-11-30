@@ -8,6 +8,7 @@ import pytest
 
 from librebots.hub import connect, reason_of
 from librebots.hub.v1 import guilds_pb2, guilds_pb2_grpc, info_pb2, info_pb2_grpc, stats_pb2, stats_pb2_grpc
+from librebots.starboard.v1 import starboard_pb2, starboard_pb2_grpc
 
 pytestmark = pytest.mark.e2e
 
@@ -56,3 +57,17 @@ async def test_wrong_token() -> None:
         with pytest.raises(grpc.aio.AioRpcError) as raised:
             await stats_pb2_grpc.StatsServiceStub(channel).GetStats(stats_pb2.GetStatsRequest())
     assert raised.value.code() == grpc.StatusCode.UNAUTHENTICATED
+
+
+async def test_starboard_services_are_served_for_the_starboard_bot_only() -> None:
+    async with connect(ADDRESS, TOKEN, tls=False) as channel:
+        with pytest.raises(grpc.aio.AioRpcError) as raised:
+            await starboard_pb2_grpc.ConfigServiceStub(channel).GetConfig(
+                starboard_pb2.GetConfigRequest(guild_id=8388608)
+            )
+        assert raised.value.code() == grpc.StatusCode.PERMISSION_DENIED
+        with pytest.raises(grpc.aio.AioRpcError) as raised:
+            await starboard_pb2_grpc.EntryServiceStub(channel).GetEntry(
+                starboard_pb2.GetEntryRequest(guild_id=8388608, message_id=1)
+            )
+        assert raised.value.code() == grpc.StatusCode.PERMISSION_DENIED

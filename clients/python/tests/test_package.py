@@ -21,3 +21,15 @@ def test_namespace_has_no_init() -> None:
 
 def test_hub_package_is_typed() -> None:
     assert (SRC / "librebots" / "hub" / "py.typed").is_file()
+
+
+def test_starboard_package_is_typed() -> None:
+    assert (SRC / "librebots" / "starboard" / "py.typed").is_file()
+
+
+def test_imports_the_starboard_stubs() -> None:
+    from librebots.starboard.v1 import starboard_pb2, starboard_pb2_grpc
+
+    assert starboard_pb2.Action.ACTION_MOVE == 5
+    assert starboard_pb2_grpc.ConfigServiceStub
+    assert starboard_pb2_grpc.EntryServiceStub
