@@ -43,6 +43,11 @@ func WithBot(name string, owner server.DataOwner, register func(grpc.ServiceRegi
 	}
 }
 
+// WithServerSetup runs f on the server before it serves.
+func WithServerSetup(f func(*server.Server)) Option {
+	return func(c *config) { c.bots = append(c.bots, f) }
+}
+
 func WithReflection() Option {
 	return func(c *config) { c.reflection = true }
 }
@@ -59,7 +64,7 @@ func WithVersion(v string) Option {
 	return func(c *config) { c.version = v }
 }
 
-// New serves bots alpha and beta with the tokens "alpha-token" and "beta-token".
+// New serves bots alpha, beta and starboard with the tokens "alpha-token", "beta-token" and "starboard-token".
 func New(t *testing.T, opts ...Option) *Env {
 	t.Helper()
 	var cfg config
@@ -71,8 +76,9 @@ func New(t *testing.T, opts ...Option) *Env {
 	srv := server.New(server.Options{
 		Pool: pool,
 		Bots: map[string]string{
-			"alpha": server.HashToken("alpha-token"),
-			"beta":  server.HashToken("beta-token"),
+			"alpha":     server.HashToken("alpha-token"),
+			"beta":      server.HashToken("beta-token"),
+			"starboard": server.HashToken("starboard-token"),
 		},
 		Reflection: cfg.reflection,
 		Now:        clock.Now,

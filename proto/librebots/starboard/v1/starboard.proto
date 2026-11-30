@@ -1,0 +1,423 @@
+syntax = "proto3";
+
+package librebots.starboard.v1;
+
+import "google/protobuf/field_mask.proto";
+import "librebots/hub/v1/shards.proto";
+
+// The starboard bot's configuration of each guild. Only the bot named starboard in HUB_BOT_TOKENS may call it; others
+// get PERMISSION_DENIED.
+service ConfigService {
+  // Returns the configuration of the guild; the config is absent when the guild has none.
+  rpc GetConfig(GetConfigRequest) returns (GetConfigResponse);
+  // Sends the config of every guild on the shards that has one, then a guild's whole config again whenever any part of it changes, or removed_guild_id when it is gone; snapshot_done marks the end of the first part. The stream ends with UNAVAILABLE when the bot falls behind or the hub shuts down; the bot then reconnects and replaces its whole cache with the new snapshot.
+  rpc WatchConfig(WatchConfigRequest) returns (stream WatchConfigResponse);
+  // Changes only the settings named in the mask, validated against the limits; returns the new config. INVALID_ARGUMENT with REASON_INVALID_ID for an invalid guild or channel id, REASON_INVALID_THRESHOLD for required and remove_at, REASON_INVALID_SETTING for the other settings. NOT_FOUND with REASON_GUILD_NOT_REGISTERED for a guild that is unknown or has left.
+  rpc UpdateSettings(UpdateSettingsRequest) returns (UpdateSettingsResponse);
+  // Replaces the board emojis of the guild; returns the new config. INVALID_ARGUMENT for an invalid emoji or more emojis than the limit allows. NOT_FOUND with REASON_GUILD_NOT_REGISTERED for a guild that is unknown or has left.
+  rpc SetEmojis(SetEmojisRequest) returns (SetEmojisResponse);
+  // Replaces the display tiers of the guild; returns the new config. INVALID_ARGUMENT for an invalid threshold or more tiers than the limit allows. NOT_FOUND with REASON_GUILD_NOT_REGISTERED for a guild that is unknown or has left.
+  rpc SetTiers(SetTiersRequest) returns (SetTiersResponse);
+  // Resets the named settings to their defaults and returns the new config. With no names it deletes the guild's whole config (settings, emojis, tiers), returns a response without a config, and the watch announces the guild as removed.
+  rpc ResetSettings(ResetSettingsRequest) returns (ResetSettingsResponse);
+}
+
+// The starboard bot's entries, one per starred message. Only the bot named starboard in HUB_BOT_TOKENS may call it;
+// others get PERMISSION_DENIED.
+service EntryService {
+  // Returns the entry of a message, found by the id of the original, of its post or of the post's count message; changes nothing.
+  rpc GetEntry(GetEntryRequest) returns (GetEntryResponse);
+  // Sends the bot's own evaluation of a message and returns what the bot must do: nothing, create, update, delete or move the post. The hub decides in one transaction following the entry lifecycle. NOT_FOUND with REASON_GUILD_NOT_REGISTERED when the message would get its entry in a guild that is unknown or has left.
+  rpc ReportStars(ReportStarsRequest) returns (ReportStarsResponse);
+  // Confirms that the claimed post was sent and returns the latest counts; kept is false when the claim was lost, or cleared a day after it was made, and the bot must delete the post; a repeated call with the confirmed post returns kept true. A report during the claim only stores counts, so the bot reports again when the returned counts differ from the ones the post was built with.
+  rpc ConfirmPost(ConfirmPostRequest) returns (ConfirmPostResponse);
+  // For a deleted original only. With delete_post it deletes the entry and the message's moderator flags and returns the post to delete; without it the post stays and the counts no longer change.
+  rpc RemoveEntry(RemoveEntryRequest) returns (RemoveEntryResponse);
+  // Records that the post, or its count message, was deleted by hand: the entry goes off and on_post_deleted applies. ON_POST_DELETED_REPOST answers with ACTION_CREATE and a claim, but with ACTION_NONE when the message is frozen or trashed or its original was deleted, so the bot posts again only on ACTION_CREATE.
+  rpc MarkPostRemoved(MarkPostRemovedRequest) returns (MarkPostRemovedResponse);
+  // Lists every entry whose message the person wrote, for the deletion hook: the bot deletes the person's posts, then calls PrivacyService.DeleteUserData, which removes the entries and keeps the moderator flags.
+  rpc ListEntriesByAuthor(ListEntriesByAuthorRequest) returns (ListEntriesByAuthorResponse);
+}
+
+// Whether the bot reacts on its own post.
+enum ReactOnPost {
+  REACT_ON_POST_UNSPECIFIED = 0;
+  REACT_ON_POST_NONE = 1;
+  REACT_ON_POST_UPVOTE = 2;
+  REACT_ON_POST_UPVOTE_DOWNVOTE = 3;
+}
+
+// What happens when someone deletes a post by hand.
+enum OnPostDeleted {
+  ON_POST_DELETED_UNSPECIFIED = 0;
+  // The next reaction may post the message again.
+  ON_POST_DELETED_NOTHING = 1;
+  // The hub answers with a new claim at once.
+  ON_POST_DELETED_REPOST = 2;
+  // The message is no longer counted.
+  ON_POST_DELETED_FREEZE = 3;
+  // The message is frozen and marked as trashed by moderators.
+  ON_POST_DELETED_TRASH = 4;
+}
+
+// Which of the author's names the post shows.
+enum NameStyle {
+  NAME_STYLE_UNSPECIFIED = 0;
+  NAME_STYLE_NICKNAME = 1;
+  NAME_STYLE_DISPLAY_NAME = 2;
+  NAME_STYLE_USERNAME = 3;
+}
+
+// How the post links to the original message.
+enum JumpLink {
+  JUMP_LINK_UNSPECIFIED = 0;
+  JUMP_LINK_BUTTON = 1;
+  JUMP_LINK_LINK = 2;
+  JUMP_LINK_MENTION = 3;
+}
+
+// How a message is posted to a board.
+enum PostStyle {
+  POST_STYLE_UNSPECIFIED = 0;
+  // The bot builds the post itself.
+  POST_STYLE_COPY = 1;
+  // A Discord forward of the original followed by a count message.
+  POST_STYLE_FORWARD = 2;
+}
+
+// Whether a board emoji counts for or against a message.
+enum EmojiKind {
+  EMOJI_KIND_UNSPECIFIED = 0;
+  EMOJI_KIND_UP = 1;
+  EMOJI_KIND_DOWN = 2;
+}
+
+// Where a message stands on its board.
+enum EntryState {
+  ENTRY_STATE_UNSPECIFIED = 0;
+  // A process was told to post; another report may take the claim over after 60 seconds, and the hub clears it a day after it was made.
+  ENTRY_STATE_CLAIMED = 1;
+  // The post is on the board.
+  ENTRY_STATE_POSTED = 2;
+  // Not on a board now; the counts keep updating.
+  ENTRY_STATE_OFF = 3;
+}
+
+// What the bot must do with the post of a message.
+enum Action {
+  ACTION_UNSPECIFIED = 0;
+  ACTION_NONE = 1;
+  ACTION_CREATE = 2;
+  ACTION_UPDATE = 3;
+  ACTION_DELETE = 4;
+  // Delete the old post and create a post on the new board channel.
+  ACTION_MOVE = 5;
+}
+
+// The starboard settings of a guild.
+message Settings {
+  // The guild the settings belong to.
+  uint64 guild_id = 1;
+  // Whether the guild has a starboard at all.
+  bool enabled = 2;
+  // The board channel; 0 when none is set.
+  uint64 channel_id = 3;
+  // Count a message needs to be posted, 1 to 1000.
+  uint32 required = 4;
+  // Count at which the post is removed, 0 to required - 1; absent means one below required.
+  optional uint32 remove_at = 5;
+  // Whether the author's own reactions count.
+  bool self_stars = 6;
+  // Whether messages from bots cannot be starred.
+  bool filter_bots = 7;
+  // Which reactions the bot adds to its own post.
+  ReactOnPost react_on_post = 8;
+  // Whether edits to the original update the post (copy style only).
+  bool sync_edits = 9;
+  // Whether deleting the original deletes the post.
+  bool sync_deletes = 10;
+  // What happens when someone deletes a post by hand.
+  OnPostDeleted on_post_deleted = 11;
+  // Which of the author's names the post shows.
+  NameStyle name_style = 12;
+  // Whether the post mentions the author, without a ping, instead of naming them.
+  bool mention_author = 13;
+  // Whether the post shows the author's avatar (copy style only).
+  bool show_avatar = 14;
+  // Whether the replied-to message is shown as a snippet.
+  bool show_reply = 15;
+  // Whether attachments are uploaded again (copy style only).
+  bool reupload_attachments = 16;
+  // How the post links to the original message.
+  JumpLink jump_link = 17;
+  // Whether links in the original are shown as plain text in the post (copy style only).
+  bool links_as_text = 18;
+  // How messages are posted to the board.
+  PostStyle post_style = 19;
+  // Content length limit of a copy, 1 to 4000.
+  uint32 max_content = 20;
+  // Image limit of a copy, 0 to 10.
+  uint32 max_images = 21;
+  // Embed limit of a copy, 0 to 10.
+  uint32 max_embeds = 22;
+}
+
+// An emoji; exactly one of unicode and custom_id is set.
+message Emoji {
+  oneof emoji {
+    // A Unicode emoji.
+    string unicode = 1;
+    // A custom emoji of the guild.
+    uint64 custom_id = 2;
+  }
+}
+
+// An emoji that counts reactions on a message.
+message BoardEmoji {
+  // The emoji itself.
+  Emoji emoji = 1;
+  // Whether its reactions count up or down.
+  EmojiKind kind = 2;
+}
+
+// A display tier sets the emoji, the accent colour or both; each comes from the highest tier at or below the count that sets it.
+message Tier {
+  // The count from which the tier applies, at least 1; unique within a guild.
+  uint32 threshold = 1;
+  // The emoji the post shows with the count; absent when the tier sets only the colour.
+  optional Emoji emoji = 2;
+  // Accent colour as 0xRRGGBB; absent when the tier sets only the emoji.
+  optional uint32 color = 3;
+}
+
+// The whole starboard configuration of a guild.
+message Config {
+  // Always set.
+  Settings settings = 1;
+  // The board emojis in order; empty when the guild set none.
+  repeated BoardEmoji emojis = 2;
+  // The display tiers by threshold; empty when the guild set none.
+  repeated Tier tiers = 3;
+}
+
+// Where a message is posted.
+message Post {
+  // The board channel the post is in.
+  uint64 channel_id = 1;
+  // The post's message; the forward in the forward style.
+  uint64 message_id = 2;
+  // The count message of the forward style; 0 in the copy style.
+  uint64 count_message_id = 3;
+}
+
+// Moderator decisions about a message; they outlive its entry.
+message MessageFlags {
+  // The post stays whatever the count.
+  bool locked = 1;
+  // The count no longer changes.
+  bool frozen = 2;
+  // The post shows that moderators removed it.
+  bool trashed = 3;
+  // Posted regardless of count and filters.
+  bool forced = 4;
+}
+
+// A message that reached a board; it is kept after that.
+message Entry {
+  // The guild of the original message.
+  uint64 guild_id = 1;
+  // The original message.
+  uint64 message_id = 2;
+  // The channel of the original message.
+  uint64 channel_id = 3;
+  // The author of the original message.
+  uint64 author_id = 4;
+  // The latest upvote count the bot reported.
+  uint32 upvotes = 5;
+  // The latest downvote count the bot reported.
+  uint32 downvotes = 6;
+  // The board channel the message was last claimed for.
+  uint64 board_channel_id = 7;
+  // Where the message stands on its board.
+  EntryState state = 8;
+  // Absent while the message has no post.
+  Post post = 9;
+  // The original was deleted and its post stayed; the counts no longer change.
+  bool original_deleted = 10;
+  // The moderator decisions; all false when there are none.
+  MessageFlags flags = 11;
+}
+
+message GetConfigRequest {
+  // The guild whose config is returned.
+  uint64 guild_id = 1;
+}
+message GetConfigResponse {
+  // Absent when the guild has no config.
+  Config config = 1;
+}
+
+message WatchConfigRequest {
+  // The shards of the calling process; only guilds on them are sent.
+  librebots.hub.v1.ShardSet shards = 1;
+}
+message WatchConfigResponse {
+  // The whole config of a guild that has one.
+  Config config = 1;
+  // Set instead of config when the guild's config is gone.
+  uint64 removed_guild_id = 2;
+  // True on the message that ends the initial snapshot; it carries no config.
+  bool snapshot_done = 3;
+}
+
+message UpdateSettingsRequest {
+  // The new values; settings.guild_id says which guild.
+  Settings settings = 1;
+  // Paths of the settings to change; others are left alone.
+  google.protobuf.FieldMask update_mask = 2;
+}
+message UpdateSettingsResponse {
+  // The guild's config after the change.
+  Config config = 1;
+}
+
+message SetEmojisRequest {
+  // The guild whose emojis are replaced.
+  uint64 guild_id = 1;
+  // 0 for the guild's base settings. Other values are reserved for overrides and get INVALID_ARGUMENT with REASON_INVALID_SETTING.
+  uint64 scope = 2;
+  // The new emojis in order, at most 10; empty removes them all.
+  repeated BoardEmoji emojis = 3;
+}
+message SetEmojisResponse {
+  // The guild's config after the change.
+  Config config = 1;
+}
+
+message SetTiersRequest {
+  // The guild whose tiers are replaced.
+  uint64 guild_id = 1;
+  // 0 for the guild's base settings. Other values are reserved for overrides and get INVALID_ARGUMENT with REASON_INVALID_SETTING.
+  uint64 scope = 2;
+  // The new tiers, at most 10; empty removes them all.
+  repeated Tier tiers = 3;
+}
+message SetTiersResponse {
+  // The guild's config after the change.
+  Config config = 1;
+}
+
+message ResetSettingsRequest {
+  // The guild whose settings are reset.
+  uint64 guild_id = 1;
+  // 0 for the guild's base settings. Other values are reserved for overrides and get INVALID_ARGUMENT with REASON_INVALID_SETTING.
+  uint64 scope = 2;
+  // Names of the settings to reset; empty deletes the guild's whole config.
+  repeated string fields = 3;
+}
+message ResetSettingsResponse {
+  // Absent when no config is left.
+  Config config = 1;
+}
+
+message GetEntryRequest {
+  // The guild of the message.
+  uint64 guild_id = 1;
+  // The original, its post or the post's count message.
+  uint64 message_id = 2;
+}
+message GetEntryResponse {
+  // Absent when the message has no entry.
+  Entry entry = 1;
+}
+
+message ReportStarsRequest {
+  // The guild of the original message.
+  uint64 guild_id = 1;
+  // The channel of the original message.
+  uint64 channel_id = 2;
+  // The original message.
+  uint64 message_id = 3;
+  // The author of the original message.
+  uint64 author_id = 4;
+  // The upvote count after the bot applied its rules.
+  uint32 upvotes = 5;
+  // The downvote count after the bot applied its rules.
+  uint32 downvotes = 6;
+  // The board channel that applies to the message.
+  uint64 board_channel_id = 7;
+  // The required count that applies, 1 to 1000.
+  uint32 required = 8;
+  // The remove_at that applies, required - 1 when the setting is absent.
+  uint32 remove_at = 9;
+}
+message ReportStarsResponse {
+  // What the bot must do with the post.
+  Action action = 1;
+  // The entry after the decision; absent for a message that never reached a board.
+  Entry entry = 2;
+  // Set with ACTION_CREATE and ACTION_MOVE, otherwise 0; pass it to ConfirmPost.
+  uint64 claim_token = 3;
+  // The post to delete with ACTION_DELETE and ACTION_MOVE, otherwise absent; the hub no longer tracks it once it answers, so the bot retries the delete itself.
+  Post old_post = 4;
+}
+
+message ConfirmPostRequest {
+  // The guild of the original message.
+  uint64 guild_id = 1;
+  // The original message.
+  uint64 message_id = 2;
+  // The token from ReportStars or MarkPostRemoved.
+  uint64 claim_token = 3;
+  // The post that was sent, with the count message's id in the forward style.
+  Post post = 4;
+}
+message ConfirmPostResponse {
+  // False when the claim was lost: delete the post.
+  bool kept = 1;
+  // The latest upvote count; the bot reports again when the counts differ from the ones the post was built with.
+  uint32 upvotes = 2;
+  // The latest downvote count.
+  uint32 downvotes = 3;
+}
+
+message RemoveEntryRequest {
+  // The guild of the deleted original.
+  uint64 guild_id = 1;
+  // The deleted original.
+  uint64 message_id = 2;
+  // True when the post is deleted with the original (sync deletes); the entry is then removed.
+  bool delete_post = 3;
+}
+message RemoveEntryResponse {
+  // Absent when there is no post to delete.
+  Post post = 1;
+}
+
+message MarkPostRemovedRequest {
+  // The guild of the post.
+  uint64 guild_id = 1;
+  // The id of the post or of its count message.
+  uint64 message_id = 2;
+  // The on_post_deleted that applies to the message.
+  OnPostDeleted on_post_deleted = 3;
+}
+message MarkPostRemovedResponse {
+  // ACTION_CREATE with a claim for a repost, otherwise ACTION_NONE.
+  Action action = 1;
+  // The entry after the change; absent when the id matched no post.
+  Entry entry = 2;
+  // Set with ACTION_CREATE, otherwise 0; pass it to ConfirmPost.
+  uint64 claim_token = 3;
+  // The other message of a forward post, to delete; absent in the copy style.
+  Post leftover = 4;
+}
+
+message ListEntriesByAuthorRequest {
+  // The person whose entries are listed.
+  uint64 author_id = 1;
+}
+message ListEntriesByAuthorResponse {
+  // Ordered by guild and message id; empty when the person has none.
+  repeated Entry entries = 1;
+}

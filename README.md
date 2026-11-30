@@ -2,8 +2,9 @@
 
 The hub is a gRPC service that owns the Postgres database for a family of Discord bots. Bots do not talk to the
 database; they call the hub with a per-bot token. It keeps which bot is in which guild, each guild's language,
-pending deletion requests and statistics, and runs the privacy operations, in one place. The hub deletes what it
-stores for a guild 30 days after the bot left it, and writes daily figures.
+pending deletion requests and statistics, the starboard bot's configuration (settings, emojis, display tiers) and
+entries (which messages are on a board, their counts and posts), and runs the privacy operations, in one place. The
+hub deletes what it stores for a guild 30 days after the bot left it, and writes daily figures.
 
 ## Run it
 
@@ -77,6 +78,7 @@ the call then answers "unimplemented"; a method with the right name but other pa
   checks of Discord ids, shards and locales, the change events for the watch streams and the bots' data owners
 - `internal/hub`: one folder per service, each with `service.go` and one file per call: `guilds`, `privacy` (with the
   30-day clean-up), `stats` (with the daily figures) and `info`
+- `internal/starboard`: the starboard bot's services, one folder per service (`config`, `entries`), and its data owner
 - `internal/store`: the database access, its queries and the generated code for them
 - `internal/testkit`: helpers for the tests
 - `migrations`: the database schema
@@ -88,11 +90,46 @@ the call then answers "unimplemented"; a method with the right name but other pa
 2. If it needs a new query, add it to `internal/store/queries/<table>.sql`.
 3. Run `make generate`.
 4. Add `internal/hub/<service>/<call>.go`, named after the call in snake case, in the folder of its service, and
-   `<call>_test.go` next to it.
+   `<call>_test.go` next to it. Starboard calls live in `internal/starboard/<service>/<call>.go` instead, and their
+   queries in `internal/store/queries/starboard_<service>.sql`.
 
 A call in an existing service needs no registration. A new service needs a new folder with `service.go` (the struct and
-`Register`) and one line in `hub.Register` in `internal/hub/hub.go`. `cmd/hub/serve.go` calls `hub.Register`, so it is
-the one place where every service is registered.
+`Register`) and one line in `hub.Register` in `internal/hub/hub.go`. A new starboard service gets one line in
+`starboard.Register` in `internal/starboard/starboard.go`, which registers it through `RegisterBot` so that only the
+starboard bot can call it; in `hub.Register` it would be open to every bot. `cmd/hub/serve.go` calls `hub.Register` and
+`starboard.Register`, so it is the one place where every service is registered.
+
+## Starboard
+
+The starboard services `librebots.starboard.v1.ConfigService` and `librebots.starboard.v1.EntryService`
+answer only the bot named `starboard` in `HUB_BOT_TOKENS`. Other bots get `PERMISSION_DENIED`.
+
+`ConfigService`:
+
+- `GetConfig`: returns the config of one guild.
+- `WatchConfig`: streams each guild with a config on the bot's shards, then the changes; a marker ends the snapshot.
+- `UpdateSettings`: changes the settings named in a mask, after checking the limits.
+- `SetEmojis`: replaces the board emojis of a guild.
+- `SetTiers`: replaces the display tiers of a guild.
+- `ResetSettings`: puts the named settings of a guild back to the defaults; with none named, deletes its whole config.
+
+`EntryService`:
+
+- `GetEntry`: returns the entry of a message, found by the original, its post or the post's count message.
+- `ReportStars`: takes the bot's evaluation of a message and tells it what to do with the post.
+- `ConfirmPost`: confirms that the bot sent the post it was told to create, and returns the latest counts.
+- `RemoveEntry`: handles a message whose original was deleted, and returns the post to delete, if any.
+- `MarkPostRemoved`: records that someone deleted a post or its count message by hand, and applies `on_post_deleted`.
+- `ListEntriesByAuthor`: lists the entries of the messages a user wrote.
+
+`UpdateSettings`, `SetEmojis` and `SetTiers` need a guild the bot has reported as joined and has not left, and so does
+`ReportStars` when a message gets its entry. For any other guild they answer `NOT_FOUND`, so configs and entries only
+exist for guilds the 30-day clean-up knows.
+
+A person's data is `starboard-entries`: the entries of messages they wrote. Moderator decisions on a message belong to
+the server and stay. A guild's data is `starboard-settings`, `starboard-emojis`, `starboard-tiers`,
+`starboard-entries` and `starboard-message-flags`. The hub removes all of it with the guild's data, and in the 30-day
+clean-up. The hub clears a claim, its go-ahead to send a post, that no post confirmed within a day.
 
 ## Development
 
@@ -145,8 +182,8 @@ release candidate. The run publishes the image and the Python package.
 
 ## Hosting it yourself
 
-- Keep the Postgres volume on encrypted storage. The database holds guild ids, their settings and the user ids of
-  pending deletion requests.
+- Keep the Postgres volume on encrypted storage. The database holds guild ids, their settings, the user ids of
+  pending deletion requests and, for the starboard bot, the message, channel and author ids of starred messages.
 - Never use `dev-token` outside development. Create tokens with `hub token`.
 - Every call carries the bot's token. If hub and bots run on the same machine, the private container network is
   enough. If they run on different machines, either set `HUB_TLS_CERT_FILE` and `HUB_TLS_KEY_FILE` and connect with

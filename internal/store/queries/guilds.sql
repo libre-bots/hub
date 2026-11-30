@@ -32,6 +32,12 @@ WHERE bot = sqlc.arg(bot)
 SELECT guild_id, locale FROM guilds
 WHERE bot = sqlc.arg(bot) AND guild_id = sqlc.arg(guild_id) AND left_at IS NULL;
 
+-- name: IsGuildRegistered :one
+SELECT EXISTS (
+    SELECT 1 FROM guilds
+    WHERE bot = sqlc.arg(bot) AND guild_id = sqlc.arg(guild_id) AND left_at IS NULL
+);
+
 -- name: UpdateGuildLocale :one
 UPDATE guilds SET locale = sqlc.arg(locale)
 WHERE bot = sqlc.arg(bot) AND guild_id = sqlc.arg(guild_id) AND left_at IS NULL

@@ -21,6 +21,8 @@ import (
 	"github.com/libre-bots/hub/internal/hub/privacy"
 	"github.com/libre-bots/hub/internal/hub/stats"
 	"github.com/libre-bots/hub/internal/server"
+	"github.com/libre-bots/hub/internal/starboard"
+	"github.com/libre-bots/hub/internal/starboard/entries"
 	"github.com/libre-bots/hub/internal/store"
 )
 
@@ -70,6 +72,7 @@ func serve(ctx context.Context, getenv func(string) string, stderr io.Writer) er
 	})
 
 	hub.Register(srv)
+	starboard.Register(srv)
 
 	lis, err := listen("tcp", cfg.ListenAddr)
 	if err != nil {
@@ -156,6 +159,14 @@ func runJobs(
 				logger.Error("retention job failed", "error", err)
 			} else if err == nil && removed > 0 {
 				logger.Info("removed guilds", "count", removed)
+			}
+		})
+		guarded(logger, "starboard claims", func() {
+			cleared, err := entries.ClearStaleClaims(ctx, pool, now())
+			if err != nil && ctx.Err() == nil {
+				logger.Error("starboard claims job failed", "error", err)
+			} else if err == nil && cleared > 0 {
+				logger.Info("cleared starboard claims", "count", cleared)
 			}
 		})
 		guarded(logger, "daily figures", func() {

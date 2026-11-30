@@ -5,8 +5,365 @@
 package sqlc
 
 import (
+	"database/sql/driver"
+	"fmt"
 	"time"
 )
+
+type StarboardEmojiKind string
+
+const (
+	StarboardEmojiKindUp   StarboardEmojiKind = "up"
+	StarboardEmojiKindDown StarboardEmojiKind = "down"
+)
+
+func (e *StarboardEmojiKind) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = StarboardEmojiKind(s)
+	case string:
+		*e = StarboardEmojiKind(s)
+	default:
+		return fmt.Errorf("unsupported scan type for StarboardEmojiKind: %T", src)
+	}
+	return nil
+}
+
+type NullStarboardEmojiKind struct {
+	StarboardEmojiKind StarboardEmojiKind
+	Valid              bool // Valid is true if StarboardEmojiKind is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullStarboardEmojiKind) Scan(value interface{}) error {
+	if value == nil {
+		ns.StarboardEmojiKind, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.StarboardEmojiKind.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullStarboardEmojiKind) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.StarboardEmojiKind), nil
+}
+
+func AllStarboardEmojiKindValues() []StarboardEmojiKind {
+	return []StarboardEmojiKind{
+		StarboardEmojiKindUp,
+		StarboardEmojiKindDown,
+	}
+}
+
+type StarboardEntryState string
+
+const (
+	StarboardEntryStateClaimed StarboardEntryState = "claimed"
+	StarboardEntryStatePosted  StarboardEntryState = "posted"
+	StarboardEntryStateOff     StarboardEntryState = "off"
+)
+
+func (e *StarboardEntryState) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = StarboardEntryState(s)
+	case string:
+		*e = StarboardEntryState(s)
+	default:
+		return fmt.Errorf("unsupported scan type for StarboardEntryState: %T", src)
+	}
+	return nil
+}
+
+type NullStarboardEntryState struct {
+	StarboardEntryState StarboardEntryState
+	Valid               bool // Valid is true if StarboardEntryState is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullStarboardEntryState) Scan(value interface{}) error {
+	if value == nil {
+		ns.StarboardEntryState, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.StarboardEntryState.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullStarboardEntryState) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.StarboardEntryState), nil
+}
+
+func AllStarboardEntryStateValues() []StarboardEntryState {
+	return []StarboardEntryState{
+		StarboardEntryStateClaimed,
+		StarboardEntryStatePosted,
+		StarboardEntryStateOff,
+	}
+}
+
+type StarboardJumpLink string
+
+const (
+	StarboardJumpLinkButton  StarboardJumpLink = "button"
+	StarboardJumpLinkLink    StarboardJumpLink = "link"
+	StarboardJumpLinkMention StarboardJumpLink = "mention"
+)
+
+func (e *StarboardJumpLink) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = StarboardJumpLink(s)
+	case string:
+		*e = StarboardJumpLink(s)
+	default:
+		return fmt.Errorf("unsupported scan type for StarboardJumpLink: %T", src)
+	}
+	return nil
+}
+
+type NullStarboardJumpLink struct {
+	StarboardJumpLink StarboardJumpLink
+	Valid             bool // Valid is true if StarboardJumpLink is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullStarboardJumpLink) Scan(value interface{}) error {
+	if value == nil {
+		ns.StarboardJumpLink, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.StarboardJumpLink.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullStarboardJumpLink) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.StarboardJumpLink), nil
+}
+
+func AllStarboardJumpLinkValues() []StarboardJumpLink {
+	return []StarboardJumpLink{
+		StarboardJumpLinkButton,
+		StarboardJumpLinkLink,
+		StarboardJumpLinkMention,
+	}
+}
+
+type StarboardNameStyle string
+
+const (
+	StarboardNameStyleNickname    StarboardNameStyle = "nickname"
+	StarboardNameStyleDisplayName StarboardNameStyle = "display_name"
+	StarboardNameStyleUsername    StarboardNameStyle = "username"
+)
+
+func (e *StarboardNameStyle) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = StarboardNameStyle(s)
+	case string:
+		*e = StarboardNameStyle(s)
+	default:
+		return fmt.Errorf("unsupported scan type for StarboardNameStyle: %T", src)
+	}
+	return nil
+}
+
+type NullStarboardNameStyle struct {
+	StarboardNameStyle StarboardNameStyle
+	Valid              bool // Valid is true if StarboardNameStyle is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullStarboardNameStyle) Scan(value interface{}) error {
+	if value == nil {
+		ns.StarboardNameStyle, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.StarboardNameStyle.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullStarboardNameStyle) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.StarboardNameStyle), nil
+}
+
+func AllStarboardNameStyleValues() []StarboardNameStyle {
+	return []StarboardNameStyle{
+		StarboardNameStyleNickname,
+		StarboardNameStyleDisplayName,
+		StarboardNameStyleUsername,
+	}
+}
+
+type StarboardOnPostDeleted string
+
+const (
+	StarboardOnPostDeletedNothing StarboardOnPostDeleted = "nothing"
+	StarboardOnPostDeletedRepost  StarboardOnPostDeleted = "repost"
+	StarboardOnPostDeletedFreeze  StarboardOnPostDeleted = "freeze"
+	StarboardOnPostDeletedTrash   StarboardOnPostDeleted = "trash"
+)
+
+func (e *StarboardOnPostDeleted) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = StarboardOnPostDeleted(s)
+	case string:
+		*e = StarboardOnPostDeleted(s)
+	default:
+		return fmt.Errorf("unsupported scan type for StarboardOnPostDeleted: %T", src)
+	}
+	return nil
+}
+
+type NullStarboardOnPostDeleted struct {
+	StarboardOnPostDeleted StarboardOnPostDeleted
+	Valid                  bool // Valid is true if StarboardOnPostDeleted is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullStarboardOnPostDeleted) Scan(value interface{}) error {
+	if value == nil {
+		ns.StarboardOnPostDeleted, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.StarboardOnPostDeleted.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullStarboardOnPostDeleted) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.StarboardOnPostDeleted), nil
+}
+
+func AllStarboardOnPostDeletedValues() []StarboardOnPostDeleted {
+	return []StarboardOnPostDeleted{
+		StarboardOnPostDeletedNothing,
+		StarboardOnPostDeletedRepost,
+		StarboardOnPostDeletedFreeze,
+		StarboardOnPostDeletedTrash,
+	}
+}
+
+type StarboardPostStyle string
+
+const (
+	StarboardPostStyleCopy    StarboardPostStyle = "copy"
+	StarboardPostStyleForward StarboardPostStyle = "forward"
+)
+
+func (e *StarboardPostStyle) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = StarboardPostStyle(s)
+	case string:
+		*e = StarboardPostStyle(s)
+	default:
+		return fmt.Errorf("unsupported scan type for StarboardPostStyle: %T", src)
+	}
+	return nil
+}
+
+type NullStarboardPostStyle struct {
+	StarboardPostStyle StarboardPostStyle
+	Valid              bool // Valid is true if StarboardPostStyle is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullStarboardPostStyle) Scan(value interface{}) error {
+	if value == nil {
+		ns.StarboardPostStyle, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.StarboardPostStyle.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullStarboardPostStyle) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.StarboardPostStyle), nil
+}
+
+func AllStarboardPostStyleValues() []StarboardPostStyle {
+	return []StarboardPostStyle{
+		StarboardPostStyleCopy,
+		StarboardPostStyleForward,
+	}
+}
+
+type StarboardReactOnPost string
+
+const (
+	StarboardReactOnPostNone           StarboardReactOnPost = "none"
+	StarboardReactOnPostUpvote         StarboardReactOnPost = "upvote"
+	StarboardReactOnPostUpvoteDownvote StarboardReactOnPost = "upvote_downvote"
+)
+
+func (e *StarboardReactOnPost) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = StarboardReactOnPost(s)
+	case string:
+		*e = StarboardReactOnPost(s)
+	default:
+		return fmt.Errorf("unsupported scan type for StarboardReactOnPost: %T", src)
+	}
+	return nil
+}
+
+type NullStarboardReactOnPost struct {
+	StarboardReactOnPost StarboardReactOnPost
+	Valid                bool // Valid is true if StarboardReactOnPost is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullStarboardReactOnPost) Scan(value interface{}) error {
+	if value == nil {
+		ns.StarboardReactOnPost, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.StarboardReactOnPost.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullStarboardReactOnPost) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.StarboardReactOnPost), nil
+}
+
+func AllStarboardReactOnPostValues() []StarboardReactOnPost {
+	return []StarboardReactOnPost{
+		StarboardReactOnPostNone,
+		StarboardReactOnPostUpvote,
+		StarboardReactOnPostUpvoteDownvote,
+	}
+}
 
 type DeletionRequest struct {
 	Bot         string
@@ -22,6 +379,80 @@ type Guild struct {
 	CountedAt   time.Time
 	JoinedAt    time.Time
 	LeftAt      *time.Time
+}
+
+type StarboardEmoji struct {
+	GuildID  int64
+	Scope    int64
+	Position int16
+	Unicode  *string
+	CustomID *int64
+	Kind     StarboardEmojiKind
+}
+
+type StarboardEntry struct {
+	GuildID         int64
+	MessageID       int64
+	ChannelID       int64
+	AuthorID        int64
+	Upvotes         int32
+	Downvotes       int32
+	BoardChannelID  *int64
+	PostChannelID   *int64
+	PostMessageID   *int64
+	CountMessageID  *int64
+	State           StarboardEntryState
+	ClaimToken      *int64
+	ClaimedAt       *time.Time
+	OriginalDeleted bool
+	FirstPostedAt   *time.Time
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+type StarboardMessageFlag struct {
+	GuildID   int64
+	MessageID int64
+	Locked    bool
+	Frozen    bool
+	Trashed   bool
+	Forced    bool
+	UpdatedAt time.Time
+}
+
+type StarboardSetting struct {
+	GuildID             int64
+	Enabled             bool
+	ChannelID           *int64
+	Required            int32
+	RemoveAt            *int32
+	SelfStars           bool
+	FilterBots          bool
+	ReactOnPost         StarboardReactOnPost
+	SyncEdits           bool
+	SyncDeletes         bool
+	OnPostDeleted       StarboardOnPostDeleted
+	NameStyle           StarboardNameStyle
+	MentionAuthor       bool
+	ShowAvatar          bool
+	ShowReply           bool
+	ReuploadAttachments bool
+	JumpLink            StarboardJumpLink
+	LinksAsText         bool
+	PostStyle           StarboardPostStyle
+	MaxContent          int32
+	MaxImages           int32
+	MaxEmbeds           int32
+	UpdatedAt           time.Time
+}
+
+type StarboardTier struct {
+	GuildID   int64
+	Scope     int64
+	Threshold int32
+	Unicode   *string
+	CustomID  *int64
+	Color     *int32
 }
 
 type StatsDaily struct {

@@ -32,6 +32,25 @@ func (q *Queries) GetGuildSettings(ctx context.Context, arg GetGuildSettingsPara
 	return i, err
 }
 
+const isGuildRegistered = `-- name: IsGuildRegistered :one
+SELECT EXISTS (
+    SELECT 1 FROM guilds
+    WHERE bot = $1 AND guild_id = $2 AND left_at IS NULL
+)
+`
+
+type IsGuildRegisteredParams struct {
+	Bot     string
+	GuildID int64
+}
+
+func (q *Queries) IsGuildRegistered(ctx context.Context, arg IsGuildRegisteredParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isGuildRegistered, arg.Bot, arg.GuildID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const lockGuildSync = `-- name: LockGuildSync :exec
 SELECT pg_advisory_xact_lock(hashtextextended('guild-sync:' || $1::text, 0))
 `

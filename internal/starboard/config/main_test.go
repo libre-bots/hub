@@ -1,0 +1,65 @@
+package config_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/fieldmaskpb"
+
+	hubv1 "github.com/libre-bots/hub/gen/librebots/hub/v1"
+	starboardv1 "github.com/libre-bots/hub/gen/librebots/starboard/v1"
+	"github.com/libre-bots/hub/internal/server"
+	"github.com/libre-bots/hub/internal/starboard"
+	"github.com/libre-bots/hub/internal/testkit"
+)
+
+func TestMain(m *testing.M) {
+	testkit.Main(m)
+}
+
+func gid(n uint64) uint64 { return n << 22 }
+
+func setup(t *testing.T) (starboardv1.ConfigServiceClient, *testkit.Env) {
+	t.Helper()
+	env := testkit.New(t, testkit.WithServerSetup(starboard.Register))
+	join(t, env, gid(1), gid(2), gid(3), gid(4), gid(5), gid(7))
+	return starboardv1.NewConfigServiceClient(env.Conn(t, starboard.Bot)), env
+}
+
+func join(t *testing.T, env *testkit.Env, guilds ...uint64) {
+	t.Helper()
+	c := hubv1.NewGuildServiceClient(env.Conn(t, starboard.Bot))
+	for _, guild := range guilds {
+		_, err := c.GuildJoined(context.Background(), &hubv1.GuildJoinedRequest{GuildId: guild})
+		require.NoError(t, err)
+	}
+}
+
+func update(c starboardv1.ConfigServiceClient, s *starboardv1.Settings, paths ...string) (*starboardv1.UpdateSettingsResponse, error) {
+	return c.UpdateSettings(context.Background(), &starboardv1.UpdateSettingsRequest{
+		Settings:   s,
+		UpdateMask: &fieldmaskpb.FieldMask{Paths: paths},
+	})
+}
+
+func requireReason(t *testing.T, err error, want hubv1.Reason) {
+	t.Helper()
+	require.Error(t, err)
+	require.Equal(t, codes.InvalidArgument, status.Code(err), err)
+	require.Equal(t, want, server.ReasonOf(err), err)
+}
+
+func unicode(s string) *starboardv1.Emoji {
+	return &starboardv1.Emoji{Emoji: &starboardv1.Emoji_Unicode{Unicode: s}}
+}
+
+func custom(id uint64) *starboardv1.Emoji {
+	return &starboardv1.Emoji{Emoji: &starboardv1.Emoji_CustomId{CustomId: id}}
+}
+
+func up(e *starboardv1.Emoji) *starboardv1.BoardEmoji {
+	return &starboardv1.BoardEmoji{Emoji: e, Kind: starboardv1.EmojiKind_EMOJI_KIND_UP}
+}
