@@ -621,6 +621,10 @@ WITH due AS MATERIALIZED (
             SELECT 1 FROM guilds g
             WHERE g.bot = $4 AND g.guild_id = d.guild_id AND g.left_at IS NULL
         )
+        AND NOT EXISTS (
+            SELECT 1 FROM starboard_entries e
+            WHERE e.guild_id = d.guild_id AND (e.post_message_id = d.message_id OR e.count_message_id = d.message_id)
+        )
     ORDER BY d.created_at, d.message_id
     LIMIT $5::int
     FOR UPDATE OF d SKIP LOCKED

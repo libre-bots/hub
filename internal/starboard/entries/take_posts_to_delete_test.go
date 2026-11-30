@@ -173,6 +173,21 @@ func TestTakePostsToDeleteSkipsRowsAnotherTransactionHolds(t *testing.T) {
 	require.Equal(t, []uint64{1, 3}, messagesOf(take(t, c, allShards)))
 }
 
+func TestTakePostsToDeleteNeverHandsOutAPostAnEntryRecords(t *testing.T) {
+	c, env := setup(t)
+	postForward(t, c, 1)
+	queue(t, env, testGuild, testBoard, postOf(1).MessageId, nil)
+	queue(t, env, testGuild, testBoard, 1+9000, nil)
+
+	require.Empty(t, take(t, c, allShards))
+
+	require.Equal(t, starboardv1.Action_ACTION_DELETE, report(t, c, stars(1, 2, 0)).Action)
+	posts := take(t, c, allShards)
+	require.Len(t, posts, 2)
+	require.EqualValues(t, postOf(1).MessageId, posts[0].MessageId)
+	require.EqualValues(t, 1+9000, posts[1].MessageId)
+}
+
 func TestTakePostsToDeleteRejectsBadShards(t *testing.T) {
 	c, _ := setup(t)
 	for _, set := range []*hubv1.ShardSet{{ShardIds: []uint32{4}, ShardCount: 4}, nil} {
