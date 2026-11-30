@@ -455,7 +455,21 @@ func TestConfirmPostChangesNothingWithoutAMatchingClaim(t *testing.T) {
 	require.Equal(t, "claimed", stored(t, env, 2).State)
 
 	require.True(t, confirm(t, c, 2, token, postOf(2)).Kept)
-	require.False(t, confirm(t, c, 2, token, postOf(2)).Kept)
+}
+
+func TestARepeatedConfirmationKeepsTheRecordedPost(t *testing.T) {
+	c, env := setup(t)
+	token := claim(t, c, 1)
+	forward := &starboardv1.Post{ChannelId: testBoard, MessageId: 600, CountMessageId: 601}
+	require.True(t, confirm(t, c, 1, token, forward).Kept)
+	report(t, c, stars(1, 4, 0))
+
+	again := confirm(t, c, 1, token, forward)
+	require.True(t, again.Kept)
+	require.EqualValues(t, 4, again.Upvotes)
+	require.False(t, confirm(t, c, 1, token, &starboardv1.Post{ChannelId: testBoard, MessageId: 602, CountMessageId: 601}).Kept)
+	require.False(t, confirm(t, c, 1, token, &starboardv1.Post{ChannelId: testBoard, MessageId: 600}).Kept)
+	require.EqualValues(t, 600, *stored(t, env, 1).PostMessage)
 }
 
 func TestConfirmPostStoresTheCountMessage(t *testing.T) {

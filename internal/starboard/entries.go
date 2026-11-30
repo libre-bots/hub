@@ -250,11 +250,22 @@ func (s *Service) ConfirmPost(ctx context.Context, req *starboardv1.ConfirmPostR
 	}
 
 	token := int64(req.ClaimToken)
-	row, err := sqlc.New(s.pool).ConfirmStarboardPost(ctx, sqlc.ConfirmStarboardPostParams{
+	q := sqlc.New(s.pool)
+	row, err := q.ConfirmStarboardPost(ctx, sqlc.ConfirmStarboardPostParams{
 		GuildID: int64(req.GuildId), MessageID: int64(req.MessageId), ClaimToken: &token,
 		PostChannelID: int64(req.Post.ChannelId), PostMessageID: int64(req.Post.MessageId),
 		CountMessageID: countMessage, Now: s.now(),
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		// A retry after a lost answer finds its post already confirmed.
+		var confirmed sqlc.GetConfirmedStarboardPostRow
+		confirmed, err = q.GetConfirmedStarboardPost(ctx, sqlc.GetConfirmedStarboardPostParams{
+			GuildID: int64(req.GuildId), MessageID: int64(req.MessageId),
+			PostChannelID: int64(req.Post.ChannelId), PostMessageID: int64(req.Post.MessageId),
+			CountMessageID: countMessage,
+		})
+		row = sqlc.ConfirmStarboardPostRow(confirmed)
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return &starboardv1.ConfirmPostResponse{}, nil
 	}

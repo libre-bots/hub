@@ -363,6 +363,39 @@ func (q *Queries) FreezeStarboardMessage(ctx context.Context, arg FreezeStarboar
 	return i, err
 }
 
+const getConfirmedStarboardPost = `-- name: GetConfirmedStarboardPost :one
+SELECT upvotes, downvotes FROM starboard_entries
+WHERE guild_id = $1 AND message_id = $2 AND state = 'posted'
+    AND post_channel_id = $3::bigint AND post_message_id = $4::bigint
+    AND count_message_id IS NOT DISTINCT FROM $5::bigint
+`
+
+type GetConfirmedStarboardPostParams struct {
+	GuildID        int64
+	MessageID      int64
+	PostChannelID  int64
+	PostMessageID  int64
+	CountMessageID *int64
+}
+
+type GetConfirmedStarboardPostRow struct {
+	Upvotes   int32
+	Downvotes int32
+}
+
+func (q *Queries) GetConfirmedStarboardPost(ctx context.Context, arg GetConfirmedStarboardPostParams) (GetConfirmedStarboardPostRow, error) {
+	row := q.db.QueryRow(ctx, getConfirmedStarboardPost,
+		arg.GuildID,
+		arg.MessageID,
+		arg.PostChannelID,
+		arg.PostMessageID,
+		arg.CountMessageID,
+	)
+	var i GetConfirmedStarboardPostRow
+	err := row.Scan(&i.Upvotes, &i.Downvotes)
+	return i, err
+}
+
 const getStarboardEntry = `-- name: GetStarboardEntry :one
 SELECT e.guild_id, e.message_id, e.channel_id, e.author_id, e.upvotes, e.downvotes, e.board_channel_id, e.post_channel_id, e.post_message_id, e.count_message_id, e.state, e.claim_token, e.claimed_at, e.original_deleted, e.first_posted_at, e.created_at, e.updated_at,
     COALESCE(f.locked, false)::boolean AS locked,

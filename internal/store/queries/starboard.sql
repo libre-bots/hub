@@ -163,6 +163,12 @@ WHERE guild_id = sqlc.arg(guild_id) AND message_id = sqlc.arg(message_id)
     AND state = 'claimed' AND claim_token = sqlc.arg(claim_token)
 RETURNING upvotes, downvotes;
 
+-- name: GetConfirmedStarboardPost :one
+SELECT upvotes, downvotes FROM starboard_entries
+WHERE guild_id = sqlc.arg(guild_id) AND message_id = sqlc.arg(message_id) AND state = 'posted'
+    AND post_channel_id = sqlc.arg(post_channel_id)::bigint AND post_message_id = sqlc.arg(post_message_id)::bigint
+    AND count_message_id IS NOT DISTINCT FROM sqlc.narg(count_message_id)::bigint;
+
 -- name: FindStarboardEntryMessageByPost :one
 SELECT message_id FROM starboard_entries
 WHERE guild_id = sqlc.arg(guild_id) AND (post_message_id = sqlc.arg(id)::bigint OR count_message_id = sqlc.arg(id)::bigint)
