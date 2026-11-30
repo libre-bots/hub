@@ -48,6 +48,19 @@ func invalid(r hubv1.Reason, msg string) error {
 	return server.Error(codes.InvalidArgument, r, msg)
 }
 
+func (s *Service) requireRegisteredGuild(ctx context.Context, guildID uint64) error {
+	registered, err := sqlc.New(s.pool).IsGuildRegistered(ctx, sqlc.IsGuildRegisteredParams{
+		Bot: server.MustClient(ctx).Bot, GuildID: int64(guildID),
+	})
+	if err != nil {
+		return server.Internal("check the guild", err)
+	}
+	if !registered {
+		return server.Error(codes.NotFound, hubv1.Reason_REASON_GUILD_NOT_REGISTERED, "guild not registered")
+	}
+	return nil
+}
+
 func validateScope(scope uint64) error {
 	if scope != 0 {
 		return invalid(hubv1.Reason_REASON_INVALID_SETTING, "only scope 0 is supported")

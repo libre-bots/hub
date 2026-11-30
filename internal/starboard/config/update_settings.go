@@ -26,6 +26,9 @@ func (s *Service) UpdateSettings(ctx context.Context, req *starboardv1.UpdateSet
 	if err := validateSettings(req.Settings, set); err != nil {
 		return nil, err
 	}
+	if err := s.requireRegisteredGuild(ctx, req.Settings.GuildId); err != nil {
+		return nil, err
+	}
 
 	merged := defaultSettings(req.Settings.GuildId)
 	fields := merged.ProtoReflect().Descriptor().Fields()

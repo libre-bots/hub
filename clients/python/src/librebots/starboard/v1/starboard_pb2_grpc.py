@@ -88,21 +88,21 @@ class ConfigServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def UpdateSettings(self, request, context):
-        """Changes only the settings named in the mask, validated against the limits; returns the new config. INVALID_ARGUMENT with REASON_INVALID_ID for an invalid guild or channel id, REASON_INVALID_THRESHOLD for required and remove_at, REASON_INVALID_SETTING for the other settings.
+        """Changes only the settings named in the mask, validated against the limits; returns the new config. INVALID_ARGUMENT with REASON_INVALID_ID for an invalid guild or channel id, REASON_INVALID_THRESHOLD for required and remove_at, REASON_INVALID_SETTING for the other settings. NOT_FOUND with REASON_GUILD_NOT_REGISTERED for a guild that is unknown or has left.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def SetEmojis(self, request, context):
-        """Replaces the board emojis of the guild; returns the new config. INVALID_ARGUMENT for an invalid emoji or more emojis than the limit allows.
+        """Replaces the board emojis of the guild; returns the new config. INVALID_ARGUMENT for an invalid emoji or more emojis than the limit allows. NOT_FOUND with REASON_GUILD_NOT_REGISTERED for a guild that is unknown or has left.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def SetTiers(self, request, context):
-        """Replaces the display tiers of the guild; returns the new config. INVALID_ARGUMENT for an invalid threshold or more tiers than the limit allows.
+        """Replaces the display tiers of the guild; returns the new config. INVALID_ARGUMENT for an invalid threshold or more tiers than the limit allows. NOT_FOUND with REASON_GUILD_NOT_REGISTERED for a guild that is unknown or has left.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')

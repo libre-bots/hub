@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 
 	hubv1 "github.com/libre-bots/hub/gen/librebots/hub/v1"
@@ -27,9 +29,64 @@ func TestOtherScopesAreRejected(t *testing.T) {
 	requireReason(t, err, hubv1.Reason_REASON_INVALID_SETTING)
 }
 
+func TestConfigWritesNeedARegisteredGuild(t *testing.T) {
+	c, env := setup(t)
+	ctx := context.Background()
+	writes := []struct {
+		name  string
+		write func(guild uint64) error
+	}{
+		{"UpdateSettings", func(guild uint64) error {
+			_, err := update(c, &starboardv1.Settings{GuildId: guild, Required: 5}, "required")
+			return err
+		}},
+		{"SetEmojis", func(guild uint64) error {
+			_, err := c.SetEmojis(ctx, &starboardv1.SetEmojisRequest{GuildId: guild, Emojis: []*starboardv1.BoardEmoji{up(unicode("x"))}})
+			return err
+		}},
+		{"SetTiers", func(guild uint64) error {
+			_, err := c.SetTiers(ctx, &starboardv1.SetTiersRequest{GuildId: guild, Tiers: []*starboardv1.Tier{{Threshold: 4, Emoji: unicode("y")}}})
+			return err
+		}},
+	}
+	for i, tt := range writes {
+		t.Run(tt.name, func(t *testing.T) {
+			guild := gid(uint64(20 + i))
+			_, err := hubv1.NewGuildServiceClient(env.Conn(t, "alpha")).GuildJoined(ctx, &hubv1.GuildJoinedRequest{GuildId: guild})
+			require.NoError(t, err)
+			requireNotRegistered(t, tt.write(guild))
+			resp, err := c.GetConfig(ctx, &starboardv1.GetConfigRequest{GuildId: guild})
+			require.NoError(t, err)
+			require.Nil(t, resp.Config)
+
+			join(t, env, guild)
+			require.NoError(t, tt.write(guild))
+
+			_, err = hubv1.NewGuildServiceClient(env.Conn(t, starboard.Bot)).GuildLeft(ctx, &hubv1.GuildLeftRequest{GuildId: guild})
+			require.NoError(t, err)
+			requireNotRegistered(t, tt.write(guild))
+		})
+	}
+}
+
+func TestAConfigCanBeResetAfterTheGuildLeft(t *testing.T) {
+	c, env := setup(t)
+	ctx := context.Background()
+	join(t, env, gid(20))
+	_, err := update(c, &starboardv1.Settings{GuildId: gid(20), Required: 5}, "required")
+	require.NoError(t, err)
+	_, err = hubv1.NewGuildServiceClient(env.Conn(t, starboard.Bot)).GuildLeft(ctx, &hubv1.GuildLeftRequest{GuildId: gid(20)})
+	require.NoError(t, err)
+
+	reset, err := c.ResetSettings(ctx, &starboardv1.ResetSettingsRequest{GuildId: gid(20)})
+	require.NoError(t, err)
+	require.Nil(t, reset.Config)
+}
+
 func TestWritesNotify(t *testing.T) {
 	n := server.NewLocalNotifier(8)
 	env := testkit.New(t, testkit.WithNotifier(n), testkit.WithServerSetup(starboard.Register))
+	join(t, env, gid(1))
 	c := starboardv1.NewConfigServiceClient(env.Conn(t, starboard.Bot))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -84,4 +141,10 @@ func TestWritesNotify(t *testing.T) {
 		_, err := c.ResetSettings(ctx, &starboardv1.ResetSettingsRequest{GuildId: gid(1)})
 		return err
 	}, func() bool { return current() == nil })
+}
+
+func requireNotRegistered(t *testing.T, err error) {
+	t.Helper()
+	require.Equal(t, codes.NotFound, status.Code(err), err)
+	require.Equal(t, hubv1.Reason_REASON_GUILD_NOT_REGISTERED, server.ReasonOf(err), err)
 }

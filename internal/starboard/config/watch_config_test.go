@@ -81,6 +81,7 @@ func TestWatchMissesNothingDuringTheSnapshot(t *testing.T) {
 	var write func()
 	n := &onSubscribe{Notifier: server.NewLocalNotifier(8), hook: func(server.Notifier) { write() }}
 	env := testkit.New(t, testkit.WithNotifier(n), testkit.WithServerSetup(starboard.Register))
+	join(t, env, gid(1))
 	c := starboardv1.NewConfigServiceClient(env.Conn(t, starboard.Bot))
 	configure(t, c, gid(1), 4)
 	write = func() { configure(t, c, gid(1), 6) }

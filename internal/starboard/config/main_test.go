@@ -25,7 +25,17 @@ func gid(n uint64) uint64 { return n << 22 }
 func setup(t *testing.T) (starboardv1.ConfigServiceClient, *testkit.Env) {
 	t.Helper()
 	env := testkit.New(t, testkit.WithServerSetup(starboard.Register))
+	join(t, env, gid(1), gid(2), gid(3), gid(4), gid(5), gid(7))
 	return starboardv1.NewConfigServiceClient(env.Conn(t, starboard.Bot)), env
+}
+
+func join(t *testing.T, env *testkit.Env, guilds ...uint64) {
+	t.Helper()
+	c := hubv1.NewGuildServiceClient(env.Conn(t, starboard.Bot))
+	for _, guild := range guilds {
+		_, err := c.GuildJoined(context.Background(), &hubv1.GuildJoinedRequest{GuildId: guild})
+		require.NoError(t, err)
+	}
 }
 
 func update(c starboardv1.ConfigServiceClient, s *starboardv1.Settings, paths ...string) (*starboardv1.UpdateSettingsResponse, error) {

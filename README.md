@@ -113,6 +113,9 @@ answer only the bot named `starboard` in `HUB_BOT_TOKENS`. Other bots get `PERMI
 - `SetTiers`: replaces the display tiers of a guild.
 - `ResetSettings`: puts the named settings of a guild back to the defaults; with none named, deletes its whole config.
 
+`UpdateSettings`, `SetEmojis` and `SetTiers` need a guild the bot has reported as joined and has not left. For any
+other guild they answer `NOT_FOUND`, so a config only exists for guilds the 30-day clean-up knows.
+
 `EntryService`:
 
 - `GetEntry`: returns the entry of a message, found by the original, its post or the post's count message.

@@ -38,11 +38,11 @@ type ConfigServiceClient interface {
 	GetConfig(ctx context.Context, in *GetConfigRequest, opts ...grpc.CallOption) (*GetConfigResponse, error)
 	// Sends the config of every guild on the shards that has one, then a guild's whole config again whenever any part of it changes, or removed_guild_id when it is gone; snapshot_done marks the end of the first part. The stream ends with UNAVAILABLE when the bot falls behind or the hub shuts down; the bot then reconnects and replaces its whole cache with the new snapshot.
 	WatchConfig(ctx context.Context, in *WatchConfigRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchConfigResponse], error)
-	// Changes only the settings named in the mask, validated against the limits; returns the new config. INVALID_ARGUMENT with REASON_INVALID_ID for an invalid guild or channel id, REASON_INVALID_THRESHOLD for required and remove_at, REASON_INVALID_SETTING for the other settings.
+	// Changes only the settings named in the mask, validated against the limits; returns the new config. INVALID_ARGUMENT with REASON_INVALID_ID for an invalid guild or channel id, REASON_INVALID_THRESHOLD for required and remove_at, REASON_INVALID_SETTING for the other settings. NOT_FOUND with REASON_GUILD_NOT_REGISTERED for a guild that is unknown or has left.
 	UpdateSettings(ctx context.Context, in *UpdateSettingsRequest, opts ...grpc.CallOption) (*UpdateSettingsResponse, error)
-	// Replaces the board emojis of the guild; returns the new config. INVALID_ARGUMENT for an invalid emoji or more emojis than the limit allows.
+	// Replaces the board emojis of the guild; returns the new config. INVALID_ARGUMENT for an invalid emoji or more emojis than the limit allows. NOT_FOUND with REASON_GUILD_NOT_REGISTERED for a guild that is unknown or has left.
 	SetEmojis(ctx context.Context, in *SetEmojisRequest, opts ...grpc.CallOption) (*SetEmojisResponse, error)
-	// Replaces the display tiers of the guild; returns the new config. INVALID_ARGUMENT for an invalid threshold or more tiers than the limit allows.
+	// Replaces the display tiers of the guild; returns the new config. INVALID_ARGUMENT for an invalid threshold or more tiers than the limit allows. NOT_FOUND with REASON_GUILD_NOT_REGISTERED for a guild that is unknown or has left.
 	SetTiers(ctx context.Context, in *SetTiersRequest, opts ...grpc.CallOption) (*SetTiersResponse, error)
 	// Resets the named settings to their defaults and returns the new config. With no names it deletes the guild's whole config (settings, emojis, tiers), returns a response without a config, and the watch announces the guild as removed.
 	ResetSettings(ctx context.Context, in *ResetSettingsRequest, opts ...grpc.CallOption) (*ResetSettingsResponse, error)
@@ -136,11 +136,11 @@ type ConfigServiceServer interface {
 	GetConfig(context.Context, *GetConfigRequest) (*GetConfigResponse, error)
 	// Sends the config of every guild on the shards that has one, then a guild's whole config again whenever any part of it changes, or removed_guild_id when it is gone; snapshot_done marks the end of the first part. The stream ends with UNAVAILABLE when the bot falls behind or the hub shuts down; the bot then reconnects and replaces its whole cache with the new snapshot.
 	WatchConfig(*WatchConfigRequest, grpc.ServerStreamingServer[WatchConfigResponse]) error
-	// Changes only the settings named in the mask, validated against the limits; returns the new config. INVALID_ARGUMENT with REASON_INVALID_ID for an invalid guild or channel id, REASON_INVALID_THRESHOLD for required and remove_at, REASON_INVALID_SETTING for the other settings.
+	// Changes only the settings named in the mask, validated against the limits; returns the new config. INVALID_ARGUMENT with REASON_INVALID_ID for an invalid guild or channel id, REASON_INVALID_THRESHOLD for required and remove_at, REASON_INVALID_SETTING for the other settings. NOT_FOUND with REASON_GUILD_NOT_REGISTERED for a guild that is unknown or has left.
 	UpdateSettings(context.Context, *UpdateSettingsRequest) (*UpdateSettingsResponse, error)
-	// Replaces the board emojis of the guild; returns the new config. INVALID_ARGUMENT for an invalid emoji or more emojis than the limit allows.
+	// Replaces the board emojis of the guild; returns the new config. INVALID_ARGUMENT for an invalid emoji or more emojis than the limit allows. NOT_FOUND with REASON_GUILD_NOT_REGISTERED for a guild that is unknown or has left.
 	SetEmojis(context.Context, *SetEmojisRequest) (*SetEmojisResponse, error)
-	// Replaces the display tiers of the guild; returns the new config. INVALID_ARGUMENT for an invalid threshold or more tiers than the limit allows.
+	// Replaces the display tiers of the guild; returns the new config. INVALID_ARGUMENT for an invalid threshold or more tiers than the limit allows. NOT_FOUND with REASON_GUILD_NOT_REGISTERED for a guild that is unknown or has left.
 	SetTiers(context.Context, *SetTiersRequest) (*SetTiersResponse, error)
 	// Resets the named settings to their defaults and returns the new config. With no names it deletes the guild's whole config (settings, emojis, tiers), returns a response without a config, and the watch announces the guild as removed.
 	ResetSettings(context.Context, *ResetSettingsRequest) (*ResetSettingsResponse, error)

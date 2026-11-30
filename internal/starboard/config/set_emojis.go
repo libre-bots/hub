@@ -24,6 +24,9 @@ func (s *Service) SetEmojis(ctx context.Context, req *starboardv1.SetEmojisReque
 	if err != nil {
 		return nil, err
 	}
+	if err := s.requireRegisteredGuild(ctx, req.GuildId); err != nil {
+		return nil, err
+	}
 
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)

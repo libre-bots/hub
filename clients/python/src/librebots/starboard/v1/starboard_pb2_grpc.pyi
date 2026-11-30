@@ -23,11 +23,11 @@ class ConfigServiceStub:
     WatchConfig: _aio.UnaryStreamMultiCallable[_starboard_pb2.WatchConfigRequest, _starboard_pb2.WatchConfigResponse]
     """Sends the config of every guild on the shards that has one, then a guild's whole config again whenever any part of it changes, or removed_guild_id when it is gone; snapshot_done marks the end of the first part. The stream ends with UNAVAILABLE when the bot falls behind or the hub shuts down; the bot then reconnects and replaces its whole cache with the new snapshot."""
     UpdateSettings: _aio.UnaryUnaryMultiCallable[_starboard_pb2.UpdateSettingsRequest, _starboard_pb2.UpdateSettingsResponse]
-    """Changes only the settings named in the mask, validated against the limits; returns the new config. INVALID_ARGUMENT with REASON_INVALID_ID for an invalid guild or channel id, REASON_INVALID_THRESHOLD for required and remove_at, REASON_INVALID_SETTING for the other settings."""
+    """Changes only the settings named in the mask, validated against the limits; returns the new config. INVALID_ARGUMENT with REASON_INVALID_ID for an invalid guild or channel id, REASON_INVALID_THRESHOLD for required and remove_at, REASON_INVALID_SETTING for the other settings. NOT_FOUND with REASON_GUILD_NOT_REGISTERED for a guild that is unknown or has left."""
     SetEmojis: _aio.UnaryUnaryMultiCallable[_starboard_pb2.SetEmojisRequest, _starboard_pb2.SetEmojisResponse]
-    """Replaces the board emojis of the guild; returns the new config. INVALID_ARGUMENT for an invalid emoji or more emojis than the limit allows."""
+    """Replaces the board emojis of the guild; returns the new config. INVALID_ARGUMENT for an invalid emoji or more emojis than the limit allows. NOT_FOUND with REASON_GUILD_NOT_REGISTERED for a guild that is unknown or has left."""
     SetTiers: _aio.UnaryUnaryMultiCallable[_starboard_pb2.SetTiersRequest, _starboard_pb2.SetTiersResponse]
-    """Replaces the display tiers of the guild; returns the new config. INVALID_ARGUMENT for an invalid threshold or more tiers than the limit allows."""
+    """Replaces the display tiers of the guild; returns the new config. INVALID_ARGUMENT for an invalid threshold or more tiers than the limit allows. NOT_FOUND with REASON_GUILD_NOT_REGISTERED for a guild that is unknown or has left."""
     ResetSettings: _aio.UnaryUnaryMultiCallable[_starboard_pb2.ResetSettingsRequest, _starboard_pb2.ResetSettingsResponse]
     """Resets the named settings to their defaults and returns the new config. With no names it deletes the guild's whole config (settings, emojis, tiers), returns a response without a config, and the watch announces the guild as removed."""
 
@@ -58,7 +58,7 @@ class ConfigServiceServicer(metaclass=_abc_1.ABCMeta):
         request: _starboard_pb2.UpdateSettingsRequest,
         context: _aio.ServicerContext[_starboard_pb2.UpdateSettingsRequest, _abc.Awaitable[_starboard_pb2.UpdateSettingsResponse]],
     ) -> _abc.Awaitable[_starboard_pb2.UpdateSettingsResponse]:
-        """Changes only the settings named in the mask, validated against the limits; returns the new config. INVALID_ARGUMENT with REASON_INVALID_ID for an invalid guild or channel id, REASON_INVALID_THRESHOLD for required and remove_at, REASON_INVALID_SETTING for the other settings."""
+        """Changes only the settings named in the mask, validated against the limits; returns the new config. INVALID_ARGUMENT with REASON_INVALID_ID for an invalid guild or channel id, REASON_INVALID_THRESHOLD for required and remove_at, REASON_INVALID_SETTING for the other settings. NOT_FOUND with REASON_GUILD_NOT_REGISTERED for a guild that is unknown or has left."""
 
     @_abc_1.abstractmethod
     def SetEmojis(
@@ -66,7 +66,7 @@ class ConfigServiceServicer(metaclass=_abc_1.ABCMeta):
         request: _starboard_pb2.SetEmojisRequest,
         context: _aio.ServicerContext[_starboard_pb2.SetEmojisRequest, _abc.Awaitable[_starboard_pb2.SetEmojisResponse]],
     ) -> _abc.Awaitable[_starboard_pb2.SetEmojisResponse]:
-        """Replaces the board emojis of the guild; returns the new config. INVALID_ARGUMENT for an invalid emoji or more emojis than the limit allows."""
+        """Replaces the board emojis of the guild; returns the new config. INVALID_ARGUMENT for an invalid emoji or more emojis than the limit allows. NOT_FOUND with REASON_GUILD_NOT_REGISTERED for a guild that is unknown or has left."""
 
     @_abc_1.abstractmethod
     def SetTiers(
@@ -74,7 +74,7 @@ class ConfigServiceServicer(metaclass=_abc_1.ABCMeta):
         request: _starboard_pb2.SetTiersRequest,
         context: _aio.ServicerContext[_starboard_pb2.SetTiersRequest, _abc.Awaitable[_starboard_pb2.SetTiersResponse]],
     ) -> _abc.Awaitable[_starboard_pb2.SetTiersResponse]:
-        """Replaces the display tiers of the guild; returns the new config. INVALID_ARGUMENT for an invalid threshold or more tiers than the limit allows."""
+        """Replaces the display tiers of the guild; returns the new config. INVALID_ARGUMENT for an invalid threshold or more tiers than the limit allows. NOT_FOUND with REASON_GUILD_NOT_REGISTERED for a guild that is unknown or has left."""
 
     @_abc_1.abstractmethod
     def ResetSettings(

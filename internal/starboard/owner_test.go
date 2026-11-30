@@ -129,13 +129,10 @@ func TestCountsAndDeletesAGuild(t *testing.T) {
 func TestTheCleanUpRemovesALeftGuildsStarboard(t *testing.T) {
 	cfg, c, env := setup(t)
 	ctx := context.Background()
-	guilds := hubv1.NewGuildServiceClient(env.Conn(t, starboard.Bot))
 	for _, g := range []uint64{testGuild, gid(2)} {
 		fillGuild(t, cfg, c, g)
-		_, err := guilds.GuildJoined(ctx, &hubv1.GuildJoinedRequest{GuildId: g, MemberCount: 10})
-		require.NoError(t, err)
 	}
-	_, err := guilds.GuildLeft(ctx, &hubv1.GuildLeftRequest{GuildId: testGuild})
+	_, err := hubv1.NewGuildServiceClient(env.Conn(t, starboard.Bot)).GuildLeft(ctx, &hubv1.GuildLeftRequest{GuildId: testGuild})
 	require.NoError(t, err)
 	env.Clock.Advance(31 * 24 * time.Hour)
 
@@ -217,6 +214,10 @@ func setup(t *testing.T) (starboardv1.ConfigServiceClient, starboardv1.EntryServ
 	t.Helper()
 	env := testkit.New(t, testkit.WithServerSetup(starboard.Register))
 	conn := env.Conn(t, starboard.Bot)
+	for _, guild := range []uint64{testGuild, gid(2)} {
+		_, err := hubv1.NewGuildServiceClient(conn).GuildJoined(context.Background(), &hubv1.GuildJoinedRequest{GuildId: guild, MemberCount: 10})
+		require.NoError(t, err)
+	}
 	return starboardv1.NewConfigServiceClient(conn), starboardv1.NewEntryServiceClient(conn), env
 }
 
