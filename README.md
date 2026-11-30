@@ -193,5 +193,5 @@ release candidate. The run publishes the image and the Python package.
 - Leave `HUB_REFLECTION` off.
 - Run one hub process per database. Bots learn of changed settings from the process they are connected to, and a
   second process would not pass them on.
-- A hub does not start against a database that a newer hub has migrated. To go back to an older version, restore the
-  database as it was before the update.
+- A hub does not start against a database with a migration it does not know: a newer hub has changed the schema. To
+  go back to that older version, restore the database as it was before the update.
