@@ -38,6 +38,17 @@ func TestMigrateTwiceChangesNothing(t *testing.T) {
 	require.NoError(t, store.Migrate(context.Background(), pool))
 }
 
+func TestMigrateRefusesADatabaseFromANewerHub(t *testing.T) {
+	pool := testkit.NewPool(t)
+	ctx := context.Background()
+	_, err := pool.Exec(ctx, `INSERT INTO goose_db_version (version_id, is_applied) VALUES (9999, true)`)
+	require.NoError(t, err)
+
+	err = store.Migrate(ctx, pool)
+	require.ErrorContains(t, err, "newer hub")
+	require.ErrorContains(t, err, "9999")
+}
+
 func TestStarboardTablesExist(t *testing.T) {
 	ctx := context.Background()
 	pool := testkit.NewPool(t)
