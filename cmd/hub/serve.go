@@ -18,6 +18,8 @@ import (
 	"google.golang.org/grpc/credentials"
 
 	"github.com/libre-bots/hub/internal/hub"
+	"github.com/libre-bots/hub/internal/hub/privacy"
+	"github.com/libre-bots/hub/internal/hub/stats"
 	"github.com/libre-bots/hub/internal/server"
 	"github.com/libre-bots/hub/internal/store"
 )
@@ -149,7 +151,7 @@ func runJobs(
 	defer ticker.Stop()
 	for {
 		guarded(logger, "retention", func() {
-			removed, err := hub.RemoveLeftGuilds(ctx, pool, srv.Owners(), now())
+			removed, err := privacy.RemoveLeftGuilds(ctx, pool, srv.Owners(), now())
 			if err != nil && ctx.Err() == nil {
 				logger.Error("retention job failed", "error", err)
 			} else if err == nil && removed > 0 {
@@ -157,7 +159,7 @@ func runJobs(
 			}
 		})
 		guarded(logger, "daily figures", func() {
-			if err := hub.WriteDailyFigures(ctx, pool, bots, now()); err != nil && ctx.Err() == nil {
+			if err := stats.WriteDailyFigures(ctx, pool, bots, now()); err != nil && ctx.Err() == nil {
 				logger.Error("daily figures job failed", "error", err)
 			}
 		})
