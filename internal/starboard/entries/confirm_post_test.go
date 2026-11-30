@@ -149,6 +149,51 @@ func TestARepeatedConfirmationLeavesAPostTakenMeanwhileQueued(t *testing.T) {
 	require.EqualValues(t, postOf(1).MessageId, rows[0].Message)
 }
 
+func TestARefusedConfirmationDoesNotQueueAPostRecordedMeanwhile(t *testing.T) {
+	c, env := setup(t)
+	tests := []struct {
+		name       string
+		message    uint64
+		wrongToken func(valid uint64) uint64
+	}{
+		{"no token", 1, func(uint64) uint64 { return 0 }},
+		{"another token", 2, func(valid uint64) uint64 { return valid + 1 }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			token := claim(t, c, tt.message)
+
+			tx, err := env.Pool.Begin(ctx)
+			require.NoError(t, err)
+			defer tx.Rollback(ctx) //nolint:errcheck
+			_, err = tx.Exec(ctx, `
+				UPDATE starboard_entries SET state = 'posted', post_channel_id = $3, post_message_id = $4,
+					claim_token = NULL, claimed_at = NULL, first_posted_at = $5
+				WHERE guild_id = $1 AND message_id = $2`,
+				int64(testGuild), int64(tt.message), int64(testBoard), int64(postOf(tt.message).MessageId), env.Clock.Now())
+			require.NoError(t, err)
+
+			done := make(chan *starboardv1.ConfirmPostResponse, 1)
+			go func() {
+				resp, err := c.ConfirmPost(ctx, &starboardv1.ConfirmPostRequest{
+					GuildId: testGuild, MessageId: tt.message, ClaimToken: tt.wrongToken(token), Post: postOf(tt.message),
+				})
+				if err != nil {
+					resp = nil
+				}
+				done <- resp
+			}()
+			waitForACallBlockedOnALock(t, env)
+			require.NoError(t, tx.Commit(ctx))
+
+			require.NotNil(t, <-done)
+			require.Empty(t, queued(t, env, testGuild))
+		})
+	}
+}
+
 func TestARefusedForwardConfirmationQueuesBothMessages(t *testing.T) {
 	c, env := setup(t)
 	token := claim(t, c, 1)

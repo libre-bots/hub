@@ -28,43 +28,44 @@ func (s *Service) ConfirmPost(ctx context.Context, req *starboardv1.ConfirmPostR
 		countMessage = &v
 		messages = append(messages, v)
 	}
-	guildID, now := int64(req.GuildId), s.now()
-	refused := sqlc.QueueUnrecordedStarboardPostDeletionsParams{
-		Bot: server.MustClient(ctx).Bot, GuildID: guildID, ChannelID: int64(req.Post.ChannelId), MessageIds: messages, Now: now,
-	}
-	if req.ClaimToken == 0 || req.ClaimToken > math.MaxInt64 {
-		if err := sqlc.New(s.pool).QueueUnrecordedStarboardPostDeletions(ctx, refused); err != nil {
-			return nil, server.Internal("confirm post", err)
-		}
-		return &starboardv1.ConfirmPostResponse{}, nil
-	}
-
-	token := int64(req.ClaimToken)
+	guildID, messageID := int64(req.GuildId), int64(req.MessageId)
 	resp := &starboardv1.ConfirmPostResponse{}
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
-		row, err := q.ConfirmStarboardPost(ctx, sqlc.ConfirmStarboardPostParams{
-			GuildID: guildID, MessageID: int64(req.MessageId), ClaimToken: &token,
-			PostChannelID: int64(req.Post.ChannelId), PostMessageID: int64(req.Post.MessageId),
-			CountMessageID: countMessage, Now: now,
-		})
-		if errors.Is(err, pgx.ErrNoRows) {
-			// A retry after a lost answer finds its post already confirmed.
-			var confirmed sqlc.LockConfirmedStarboardPostRow
-			confirmed, err = q.LockConfirmedStarboardPost(ctx, sqlc.LockConfirmedStarboardPostParams{
-				GuildID: guildID, MessageID: int64(req.MessageId),
-				PostChannelID: int64(req.Post.ChannelId), PostMessageID: int64(req.Post.MessageId),
-				CountMessageID: countMessage,
-			})
-			row = sqlc.ConfirmStarboardPostRow(confirmed)
-		}
-		if errors.Is(err, pgx.ErrNoRows) {
-			return q.QueueUnrecordedStarboardPostDeletions(ctx, refused)
-		}
-		if err != nil {
+		// Confirmations of one message take turns, so a refused one cannot queue a post another is recording.
+		if _, _, err := lockEntry(ctx, q, guildID, messageID); err != nil {
 			return err
 		}
-		resp.Kept, resp.Upvotes, resp.Downvotes = true, uint32(row.Upvotes), uint32(row.Downvotes)
+		now := s.now()
+		if req.ClaimToken != 0 && req.ClaimToken <= math.MaxInt64 {
+			token := int64(req.ClaimToken)
+			row, err := q.ConfirmStarboardPost(ctx, sqlc.ConfirmStarboardPostParams{
+				GuildID: guildID, MessageID: messageID, ClaimToken: &token,
+				PostChannelID: int64(req.Post.ChannelId), PostMessageID: int64(req.Post.MessageId),
+				CountMessageID: countMessage, Now: now,
+			})
+			if errors.Is(err, pgx.ErrNoRows) {
+				// A retry after a lost answer finds its post already confirmed.
+				var confirmed sqlc.LockConfirmedStarboardPostRow
+				confirmed, err = q.LockConfirmedStarboardPost(ctx, sqlc.LockConfirmedStarboardPostParams{
+					GuildID: guildID, MessageID: messageID,
+					PostChannelID: int64(req.Post.ChannelId), PostMessageID: int64(req.Post.MessageId),
+					CountMessageID: countMessage,
+				})
+				row = sqlc.ConfirmStarboardPostRow(confirmed)
+			}
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			if err == nil {
+				resp.Kept, resp.Upvotes, resp.Downvotes = true, uint32(row.Upvotes), uint32(row.Downvotes)
+			}
+		}
+		if !resp.Kept {
+			return q.QueueUnrecordedStarboardPostDeletions(ctx, sqlc.QueueUnrecordedStarboardPostDeletionsParams{
+				Bot: server.MustClient(ctx).Bot, GuildID: guildID, ChannelID: int64(req.Post.ChannelId), MessageIds: messages, Now: now,
+			})
+		}
 		for _, id := range messages {
 			if err := q.DeleteStarboardPostDeletion(ctx, sqlc.DeleteStarboardPostDeletionParams{GuildID: guildID, MessageID: id}); err != nil {
 				return err
