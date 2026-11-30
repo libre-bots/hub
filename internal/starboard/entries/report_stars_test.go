@@ -6,10 +6,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
 	hubv1 "github.com/libre-bots/hub/gen/librebots/hub/v1"
 	starboardv1 "github.com/libre-bots/hub/gen/librebots/starboard/v1"
+	"github.com/libre-bots/hub/internal/testkit"
 )
 
 func TestReportStars(t *testing.T) {
@@ -396,15 +398,7 @@ func TestAReportWaitingOnAnotherReportsInsertDecidesWithTheTimeAfterTheWait(t *t
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	tx, err := env.Pool.Begin(ctx)
-	require.NoError(t, err)
-	defer tx.Rollback(ctx) //nolint:errcheck
-	_, err = tx.Exec(ctx, `
-		INSERT INTO starboard_entries (guild_id, message_id, channel_id, author_id, upvotes, board_channel_id, state,
-			claim_token, claimed_at, created_at, updated_at)
-		VALUES ($1, 1, $2, $3, 5, $4, 'claimed', 7, $5, $5, $5)`,
-		int64(testGuild), int64(testChannel), int64(testAuthor), int64(testBoard), env.Clock.Now())
-	require.NoError(t, err)
+	tx := beginAnotherReportsInsert(ctx, t, env)
 
 	done := reportInBackground(ctx, c, stars(1, 5, 0))
 	waitForACallBlockedOnALock(t, env)
@@ -415,6 +409,25 @@ func TestAReportWaitingOnAnotherReportsInsertDecidesWithTheTimeAfterTheWait(t *t
 	require.NotNil(t, resp)
 	require.Equal(t, starboardv1.Action_ACTION_CREATE, resp.Action)
 	require.True(t, env.Clock.Now().Equal(*stored(t, env, 1).ClaimedAt))
+}
+
+func TestAClaimInsertedAfterWaitingOnARolledBackInsertStartsAfterTheWait(t *testing.T) {
+	c, env := setup(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	tx := beginAnotherReportsInsert(ctx, t, env)
+
+	done := reportInBackground(ctx, c, stars(1, 5, 0))
+	waitForACallBlockedOnALock(t, env)
+	env.Clock.Advance(2 * time.Minute)
+	require.NoError(t, tx.Rollback(ctx))
+
+	resp := <-done
+	require.NotNil(t, resp)
+	require.Equal(t, starboardv1.Action_ACTION_CREATE, resp.Action)
+	require.True(t, env.Clock.Now().Equal(*stored(t, env, 1).ClaimedAt))
+	require.True(t, confirm(t, c, 1, resp.ClaimToken, postOf(1)).Kept)
 }
 
 func turnOff(t *testing.T, c starboardv1.EntryServiceClient, message uint64) {
@@ -433,4 +446,18 @@ func reportInBackground(ctx context.Context, c starboardv1.EntryServiceClient, r
 		done <- resp
 	}()
 	return done
+}
+
+func beginAnotherReportsInsert(ctx context.Context, t *testing.T, env *testkit.Env) pgx.Tx {
+	t.Helper()
+	tx, err := env.Pool.Begin(ctx)
+	require.NoError(t, err)
+	t.Cleanup(func() { tx.Rollback(context.Background()) }) //nolint:errcheck
+	_, err = tx.Exec(ctx, `
+		INSERT INTO starboard_entries (guild_id, message_id, channel_id, author_id, upvotes, board_channel_id, state,
+			claim_token, claimed_at, created_at, updated_at)
+		VALUES ($1, 1, $2, $3, 5, $4, 'claimed', 7, $5, $5, $5)`,
+		int64(testGuild), int64(testChannel), int64(testAuthor), int64(testBoard), env.Clock.Now())
+	require.NoError(t, err)
+	return tx
 }

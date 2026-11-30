@@ -62,7 +62,7 @@ func (s *Service) ReportStars(ctx context.Context, req *starboardv1.ReportStarsR
 		now := s.now()
 		frozen := flags.Frozen || flags.Trashed
 
-		inserted := false
+		justClaimed := false
 		if !exists && reached && !frozen {
 			token, err := newClaimToken()
 			if err != nil {
@@ -74,8 +74,11 @@ func (s *Service) ReportStars(ctx context.Context, req *starboardv1.ReportStarsR
 			})
 			switch {
 			case err == nil:
-				inserted, exists = true, true
+				exists = true
 				resp.Action, resp.ClaimToken = starboardv1.Action_ACTION_CREATE, uint64(token)
+				// The insert waits for another report's uncommitted insert; a claim that expired meanwhile is given again below.
+				now = s.now()
+				justClaimed = now.Sub(*entry.ClaimedAt) < claimTTL
 			case errors.Is(err, pgx.ErrNoRows):
 				// Another report inserted the entry first; decide on its row.
 				entry, exists, err = lockEntry(ctx, q, guildID, messageID)
@@ -114,7 +117,7 @@ func (s *Service) ReportStars(ctx context.Context, req *starboardv1.ReportStarsR
 		oldPost := postOf(entry.PostChannelID, entry.PostMessageID, entry.CountMessageID)
 
 		switch {
-		case inserted, frozen, !exists, entry.OriginalDeleted:
+		case justClaimed, frozen, !exists, entry.OriginalDeleted:
 		case entry.State == sqlc.StarboardEntryStateClaimed && entry.ClaimedAt != nil && now.Sub(*entry.ClaimedAt) < claimTTL:
 			err = storeCounts()
 		case entry.State == sqlc.StarboardEntryStateClaimed && reached:
