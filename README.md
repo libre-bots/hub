@@ -61,7 +61,7 @@ bot calls GuildJoined on its client
   -> internal/server/auth.go       checks the token and finds the bot
   -> internal/server/recovery.go   turns a panic into an error for the bot
   -> internal/server/logging.go    logs the call if it failed
-  -> internal/hub/guild_joined.go  the code of the call
+  -> internal/hub/guilds/guild_joined.go  the code of the call
   -> internal/store/queries/guilds.sql, through internal/store/sqlc   the query that saves the guild
   -> the answer goes back to the bot
 ```
@@ -75,8 +75,8 @@ generated interface still compiles, and the call then answers "unimplemented".
 - `cmd/hub`: the binary, with its subcommands and the configuration; it also schedules the hourly jobs
 - `internal/server`: the gRPC server and what surrounds every call: authentication, logging, errors. It also holds the
   checks of Discord ids, shards and locales, the change events for the watch streams and the bots' data owners
-- `internal/hub`: the code of each call, one file per call, and the hourly jobs (`remove_left_guilds.go`,
-  `write_daily_figures.go`)
+- `internal/hub`: one folder per service, each with one file per call: `guilds`, `privacy` (with the 30-day clean-up),
+  `stats` (with the daily figures) and `info`
 - `internal/store`: the database access, its queries and the generated code for them
 - `internal/testkit`: helpers for the tests
 - `migrations`: the database schema
@@ -87,10 +87,12 @@ generated interface still compiles, and the call then answers "unimplemented".
 1. Declare the call inside an existing service in its `.proto` file.
 2. If it needs a new query, add it to `internal/store/queries/<table>.sql`.
 3. Run `make generate`.
-4. Add `internal/hub/<call>.go`, named after the call in snake case, and `internal/hub/<call>_test.go`.
+4. Add `internal/hub/<service>/<call>.go`, named after the call in snake case, in the folder of its service, and
+   `<call>_test.go` next to it.
 
-A call in an existing service needs no registration. A new service needs a struct in `internal/hub/hub.go` and one line
-in `hub.Register`. `cmd/hub/serve.go` calls `hub.Register`, so it is the one place where every service is registered.
+A call in an existing service needs no registration. A new service needs a new folder with `service.go` (the struct and
+`Register`) and one line in `hub.Register` in `internal/hub/hub.go`. `cmd/hub/serve.go` calls `hub.Register`, so it is
+the one place where every service is registered.
 
 ## Development
 
