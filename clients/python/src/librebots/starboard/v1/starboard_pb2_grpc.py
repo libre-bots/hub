@@ -360,10 +360,15 @@ class EntryServiceStub:
                 request_serializer=librebots_dot_starboard_dot_v1_dot_starboard__pb2.MarkPostRemovedRequest.SerializeToString,
                 response_deserializer=librebots_dot_starboard_dot_v1_dot_starboard__pb2.MarkPostRemovedResponse.FromString,
                 _registered_method=True)
-        self.ListEntriesByAuthor = channel.unary_unary(
-                '/librebots.starboard.v1.EntryService/ListEntriesByAuthor',
-                request_serializer=librebots_dot_starboard_dot_v1_dot_starboard__pb2.ListEntriesByAuthorRequest.SerializeToString,
-                response_deserializer=librebots_dot_starboard_dot_v1_dot_starboard__pb2.ListEntriesByAuthorResponse.FromString,
+        self.TakePostsToDelete = channel.unary_unary(
+                '/librebots.starboard.v1.EntryService/TakePostsToDelete',
+                request_serializer=librebots_dot_starboard_dot_v1_dot_starboard__pb2.TakePostsToDeleteRequest.SerializeToString,
+                response_deserializer=librebots_dot_starboard_dot_v1_dot_starboard__pb2.TakePostsToDeleteResponse.FromString,
+                _registered_method=True)
+        self.ConfirmPostDeleted = channel.unary_unary(
+                '/librebots.starboard.v1.EntryService/ConfirmPostDeleted',
+                request_serializer=librebots_dot_starboard_dot_v1_dot_starboard__pb2.ConfirmPostDeletedRequest.SerializeToString,
+                response_deserializer=librebots_dot_starboard_dot_v1_dot_starboard__pb2.ConfirmPostDeletedResponse.FromString,
                 _registered_method=True)
 
 
@@ -387,7 +392,7 @@ class EntryServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def ConfirmPost(self, request, context):
-        """Confirms that the claimed post was sent and returns the latest counts; kept is false when the claim was lost, or cleared a day after it was made, and the bot must delete the post; a repeated call with the confirmed post returns kept true. A report during the claim only stores counts, so the bot reports again when the returned counts differ from the ones the post was built with.
+        """Confirms that the claimed post was sent and returns the latest counts; kept is false when the claim was lost, or cleared a day after it was made: the bot deletes the post's messages and confirms each with ConfirmPostDeleted, and one it did not confirm comes back through TakePostsToDelete. A repeated call with the confirmed post returns kept true. A report during the claim only stores counts, so the bot reports again when the returned counts differ from the ones the post was built with.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -407,8 +412,15 @@ class EntryServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def ListEntriesByAuthor(self, request, context):
-        """Lists every entry whose message the person wrote, for the deletion hook: the bot deletes the person's posts, then calls PrivacyService.DeleteUserData, which removes the entries and keeps the moderator flags.
+    def TakePostsToDelete(self, request, context):
+        """Returns up to 100 messages of posts the bot must delete, in the guilds on the shards that the bot is in; the bot calls again while it gets 100. A message handed out is not returned again for an hour, and one carried in the answer of another call counts as handed out at that moment. The bot confirms each one it deleted with ConfirmPostDeleted, and also one Discord no longer knows, which would otherwise come back every hour; it does not confirm one Discord refuses to delete, which comes back an hour later.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ConfirmPostDeleted(self, request, context):
+        """Removes a message from the posts to delete; it succeeds when the message is not listed. The bot calls it for a message it deleted and for one Discord no longer knows, but not for one Discord refuses to delete, which TakePostsToDelete returns again an hour later.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -442,10 +454,15 @@ def add_EntryServiceServicer_to_server(servicer, server):
                     request_deserializer=librebots_dot_starboard_dot_v1_dot_starboard__pb2.MarkPostRemovedRequest.FromString,
                     response_serializer=librebots_dot_starboard_dot_v1_dot_starboard__pb2.MarkPostRemovedResponse.SerializeToString,
             ),
-            'ListEntriesByAuthor': grpc.unary_unary_rpc_method_handler(
-                    servicer.ListEntriesByAuthor,
-                    request_deserializer=librebots_dot_starboard_dot_v1_dot_starboard__pb2.ListEntriesByAuthorRequest.FromString,
-                    response_serializer=librebots_dot_starboard_dot_v1_dot_starboard__pb2.ListEntriesByAuthorResponse.SerializeToString,
+            'TakePostsToDelete': grpc.unary_unary_rpc_method_handler(
+                    servicer.TakePostsToDelete,
+                    request_deserializer=librebots_dot_starboard_dot_v1_dot_starboard__pb2.TakePostsToDeleteRequest.FromString,
+                    response_serializer=librebots_dot_starboard_dot_v1_dot_starboard__pb2.TakePostsToDeleteResponse.SerializeToString,
+            ),
+            'ConfirmPostDeleted': grpc.unary_unary_rpc_method_handler(
+                    servicer.ConfirmPostDeleted,
+                    request_deserializer=librebots_dot_starboard_dot_v1_dot_starboard__pb2.ConfirmPostDeletedRequest.FromString,
+                    response_serializer=librebots_dot_starboard_dot_v1_dot_starboard__pb2.ConfirmPostDeletedResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -596,7 +613,7 @@ class EntryService:
             _registered_method=True)
 
     @staticmethod
-    def ListEntriesByAuthor(request,
+    def TakePostsToDelete(request,
             target,
             options=(),
             channel_credentials=None,
@@ -609,9 +626,36 @@ class EntryService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/librebots.starboard.v1.EntryService/ListEntriesByAuthor',
-            librebots_dot_starboard_dot_v1_dot_starboard__pb2.ListEntriesByAuthorRequest.SerializeToString,
-            librebots_dot_starboard_dot_v1_dot_starboard__pb2.ListEntriesByAuthorResponse.FromString,
+            '/librebots.starboard.v1.EntryService/TakePostsToDelete',
+            librebots_dot_starboard_dot_v1_dot_starboard__pb2.TakePostsToDeleteRequest.SerializeToString,
+            librebots_dot_starboard_dot_v1_dot_starboard__pb2.TakePostsToDeleteResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ConfirmPostDeleted(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/librebots.starboard.v1.EntryService/ConfirmPostDeleted',
+            librebots_dot_starboard_dot_v1_dot_starboard__pb2.ConfirmPostDeletedRequest.SerializeToString,
+            librebots_dot_starboard_dot_v1_dot_starboard__pb2.ConfirmPostDeletedResponse.FromString,
             options,
             channel_credentials,
             insecure,

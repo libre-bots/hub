@@ -97,13 +97,15 @@ class EntryServiceStub:
     ReportStars: _aio.UnaryUnaryMultiCallable[_starboard_pb2.ReportStarsRequest, _starboard_pb2.ReportStarsResponse]
     """Sends the bot's own evaluation of a message and returns what the bot must do: nothing, create, update, delete or move the post. The hub decides in one transaction following the entry lifecycle. NOT_FOUND with REASON_GUILD_NOT_REGISTERED when the message would get its entry in a guild that is unknown or has left."""
     ConfirmPost: _aio.UnaryUnaryMultiCallable[_starboard_pb2.ConfirmPostRequest, _starboard_pb2.ConfirmPostResponse]
-    """Confirms that the claimed post was sent and returns the latest counts; kept is false when the claim was lost, or cleared a day after it was made, and the bot must delete the post; a repeated call with the confirmed post returns kept true. A report during the claim only stores counts, so the bot reports again when the returned counts differ from the ones the post was built with."""
+    """Confirms that the claimed post was sent and returns the latest counts; kept is false when the claim was lost, or cleared a day after it was made: the bot deletes the post's messages and confirms each with ConfirmPostDeleted, and one it did not confirm comes back through TakePostsToDelete. A repeated call with the confirmed post returns kept true. A report during the claim only stores counts, so the bot reports again when the returned counts differ from the ones the post was built with."""
     RemoveEntry: _aio.UnaryUnaryMultiCallable[_starboard_pb2.RemoveEntryRequest, _starboard_pb2.RemoveEntryResponse]
     """For a deleted original only. With delete_post it deletes the entry and the message's moderator flags and returns the post to delete; without it the post stays and the counts no longer change."""
     MarkPostRemoved: _aio.UnaryUnaryMultiCallable[_starboard_pb2.MarkPostRemovedRequest, _starboard_pb2.MarkPostRemovedResponse]
     """Records that the post, or its count message, was deleted by hand: the entry goes off and on_post_deleted applies. ON_POST_DELETED_REPOST answers with ACTION_CREATE and a claim, but with ACTION_NONE when the message is frozen or trashed or its original was deleted, so the bot posts again only on ACTION_CREATE."""
-    ListEntriesByAuthor: _aio.UnaryUnaryMultiCallable[_starboard_pb2.ListEntriesByAuthorRequest, _starboard_pb2.ListEntriesByAuthorResponse]
-    """Lists every entry whose message the person wrote, for the deletion hook: the bot deletes the person's posts, then calls PrivacyService.DeleteUserData, which removes the entries and keeps the moderator flags."""
+    TakePostsToDelete: _aio.UnaryUnaryMultiCallable[_starboard_pb2.TakePostsToDeleteRequest, _starboard_pb2.TakePostsToDeleteResponse]
+    """Returns up to 100 messages of posts the bot must delete, in the guilds on the shards that the bot is in; the bot calls again while it gets 100. A message handed out is not returned again for an hour, and one carried in the answer of another call counts as handed out at that moment. The bot confirms each one it deleted with ConfirmPostDeleted, and also one Discord no longer knows, which would otherwise come back every hour; it does not confirm one Discord refuses to delete, which comes back an hour later."""
+    ConfirmPostDeleted: _aio.UnaryUnaryMultiCallable[_starboard_pb2.ConfirmPostDeletedRequest, _starboard_pb2.ConfirmPostDeletedResponse]
+    """Removes a message from the posts to delete; it succeeds when the message is not listed. The bot calls it for a message it deleted and for one Discord no longer knows, but not for one Discord refuses to delete, which TakePostsToDelete returns again an hour later."""
 
 class EntryServiceServicer(metaclass=_abc_1.ABCMeta):
     """The starboard bot's entries, one per starred message. Only the bot named starboard in HUB_BOT_TOKENS may call it;
@@ -132,7 +134,7 @@ class EntryServiceServicer(metaclass=_abc_1.ABCMeta):
         request: _starboard_pb2.ConfirmPostRequest,
         context: _aio.ServicerContext[_starboard_pb2.ConfirmPostRequest, _abc.Awaitable[_starboard_pb2.ConfirmPostResponse]],
     ) -> _abc.Awaitable[_starboard_pb2.ConfirmPostResponse]:
-        """Confirms that the claimed post was sent and returns the latest counts; kept is false when the claim was lost, or cleared a day after it was made, and the bot must delete the post; a repeated call with the confirmed post returns kept true. A report during the claim only stores counts, so the bot reports again when the returned counts differ from the ones the post was built with."""
+        """Confirms that the claimed post was sent and returns the latest counts; kept is false when the claim was lost, or cleared a day after it was made: the bot deletes the post's messages and confirms each with ConfirmPostDeleted, and one it did not confirm comes back through TakePostsToDelete. A repeated call with the confirmed post returns kept true. A report during the claim only stores counts, so the bot reports again when the returned counts differ from the ones the post was built with."""
 
     @_abc_1.abstractmethod
     def RemoveEntry(
@@ -151,11 +153,19 @@ class EntryServiceServicer(metaclass=_abc_1.ABCMeta):
         """Records that the post, or its count message, was deleted by hand: the entry goes off and on_post_deleted applies. ON_POST_DELETED_REPOST answers with ACTION_CREATE and a claim, but with ACTION_NONE when the message is frozen or trashed or its original was deleted, so the bot posts again only on ACTION_CREATE."""
 
     @_abc_1.abstractmethod
-    def ListEntriesByAuthor(
+    def TakePostsToDelete(
         self,
-        request: _starboard_pb2.ListEntriesByAuthorRequest,
-        context: _aio.ServicerContext[_starboard_pb2.ListEntriesByAuthorRequest, _abc.Awaitable[_starboard_pb2.ListEntriesByAuthorResponse]],
-    ) -> _abc.Awaitable[_starboard_pb2.ListEntriesByAuthorResponse]:
-        """Lists every entry whose message the person wrote, for the deletion hook: the bot deletes the person's posts, then calls PrivacyService.DeleteUserData, which removes the entries and keeps the moderator flags."""
+        request: _starboard_pb2.TakePostsToDeleteRequest,
+        context: _aio.ServicerContext[_starboard_pb2.TakePostsToDeleteRequest, _abc.Awaitable[_starboard_pb2.TakePostsToDeleteResponse]],
+    ) -> _abc.Awaitable[_starboard_pb2.TakePostsToDeleteResponse]:
+        """Returns up to 100 messages of posts the bot must delete, in the guilds on the shards that the bot is in; the bot calls again while it gets 100. A message handed out is not returned again for an hour, and one carried in the answer of another call counts as handed out at that moment. The bot confirms each one it deleted with ConfirmPostDeleted, and also one Discord no longer knows, which would otherwise come back every hour; it does not confirm one Discord refuses to delete, which comes back an hour later."""
+
+    @_abc_1.abstractmethod
+    def ConfirmPostDeleted(
+        self,
+        request: _starboard_pb2.ConfirmPostDeletedRequest,
+        context: _aio.ServicerContext[_starboard_pb2.ConfirmPostDeletedRequest, _abc.Awaitable[_starboard_pb2.ConfirmPostDeletedResponse]],
+    ) -> _abc.Awaitable[_starboard_pb2.ConfirmPostDeletedResponse]:
+        """Removes a message from the posts to delete; it succeeds when the message is not listed. The bot calls it for a message it deleted and for one Discord no longer knows, but not for one Discord refuses to delete, which TakePostsToDelete returns again an hour later."""
 
 def add_EntryServiceServicer_to_server(servicer: EntryServiceServicer, server: _aio.Server) -> None: ...

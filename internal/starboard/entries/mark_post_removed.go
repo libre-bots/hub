@@ -66,6 +66,9 @@ func (s *Service) MarkPostRemoved(ctx context.Context, req *starboardv1.MarkPost
 		if err != nil {
 			return err
 		}
+		if err := queuePostDeletion(ctx, q, guildID, resp.Leftover, now); err != nil {
+			return err
+		}
 		switch req.OnPostDeleted {
 		case starboardv1.OnPostDeleted_ON_POST_DELETED_REPOST:
 			if flags.Frozen || flags.Trashed || entry.OriginalDeleted {

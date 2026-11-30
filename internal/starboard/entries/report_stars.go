@@ -154,6 +154,9 @@ func (s *Service) ReportStars(ctx context.Context, req *starboardv1.ReportStarsR
 		if err != nil {
 			return err
 		}
+		if err := queuePostDeletion(ctx, q, guildID, resp.OldPost, now); err != nil {
+			return err
+		}
 		if exists {
 			resp.Entry = entryOf(entry, flags)
 		}

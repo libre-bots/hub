@@ -267,6 +267,48 @@ func TestReportStars(t *testing.T) {
 	})
 }
 
+func TestADeletedPostIsQueued(t *testing.T) {
+	t.Run("copy", func(t *testing.T) {
+		c, env := setup(t)
+		post(t, c, 1)
+		env.Clock.Advance(time.Minute)
+		require.Equal(t, starboardv1.Action_ACTION_DELETE, report(t, c, stars(1, 2, 0)).Action)
+		rows := queued(t, env, testGuild)
+		require.Len(t, rows, 1)
+		require.Equal(t, int64(testBoard), rows[0].Channel)
+		require.EqualValues(t, postOf(1).MessageId, rows[0].Message)
+		require.True(t, env.Clock.Now().Equal(*rows[0].HandedOutAt))
+	})
+
+	t.Run("forward", func(t *testing.T) {
+		c, env := setup(t)
+		postForward(t, c, 1)
+		env.Clock.Advance(time.Minute)
+		require.Equal(t, starboardv1.Action_ACTION_DELETE, report(t, c, stars(1, 2, 0)).Action)
+		rows := queued(t, env, testGuild)
+		require.Len(t, rows, 2)
+		for i, message := range []uint64{postOf(1).MessageId, 1 + 9000} {
+			require.Equal(t, int64(testBoard), rows[i].Channel)
+			require.EqualValues(t, message, rows[i].Message)
+			require.True(t, env.Clock.Now().Equal(*rows[i].HandedOutAt))
+		}
+	})
+}
+
+func TestAMovedPostIsQueued(t *testing.T) {
+	c, env := setup(t)
+	post(t, c, 1)
+	env.Clock.Advance(time.Minute)
+	moved := stars(1, 5, 0)
+	moved.BoardChannelId = otherBoard
+	require.Equal(t, starboardv1.Action_ACTION_MOVE, report(t, c, moved).Action)
+	rows := queued(t, env, testGuild)
+	require.Len(t, rows, 1)
+	require.Equal(t, int64(testBoard), rows[0].Channel)
+	require.EqualValues(t, postOf(1).MessageId, rows[0].Message)
+	require.True(t, env.Clock.Now().Equal(*rows[0].HandedOutAt))
+}
+
 func TestAnEntryIsOnlyCreatedForARegisteredGuild(t *testing.T) {
 	c, env := setup(t)
 	ctx := context.Background()

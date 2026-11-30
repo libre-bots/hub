@@ -18,10 +18,11 @@ import (
 type Owner struct {
 	pool     *pgxpool.Pool
 	notifier server.Notifier
+	now      func() time.Time
 }
 
-func newOwner(pool *pgxpool.Pool, n server.Notifier) *Owner {
-	return &Owner{pool: pool, notifier: n}
+func newOwner(pool *pgxpool.Pool, n server.Notifier, now func() time.Time) *Owner {
+	return &Owner{pool: pool, notifier: n, now: now}
 }
 
 func (o *Owner) CountUser(ctx context.Context, userID uint64) ([]server.CategoryCount, error) {
@@ -56,7 +57,9 @@ func (o *Owner) ExportUser(ctx context.Context, userID uint64) (any, error) {
 }
 
 func (o *Owner) DeleteUser(ctx context.Context, userID uint64) ([]server.CategoryCount, error) {
-	n, err := sqlc.New(o.pool).DeleteStarboardEntriesByAuthor(ctx, int64(userID))
+	n, err := sqlc.New(o.pool).DeleteStarboardEntriesByAuthor(ctx, sqlc.DeleteStarboardEntriesByAuthorParams{
+		AuthorID: int64(userID), Now: o.now(),
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -68,22 +71,23 @@ func (o *Owner) CountGuild(ctx context.Context, guildID uint64) ([]server.Catego
 	if err != nil {
 		return nil, err
 	}
-	return guildCategories(c.Settings, c.Emojis, c.Tiers, c.Entries, c.Flags), nil
+	return guildCategories(c.Settings, c.Emojis, c.Tiers, c.Entries, c.Flags, c.Deletions), nil
 }
 
-func guildCategories(settings, emojis, tiers, entryCount, flags int64) []server.CategoryCount {
+func guildCategories(settings, emojis, tiers, entryCount, flags, deletions int64) []server.CategoryCount {
 	return nonZero(
 		server.CategoryCount{Category: "starboard-settings", Count: settings},
 		server.CategoryCount{Category: "starboard-emojis", Count: emojis},
 		server.CategoryCount{Category: "starboard-tiers", Count: tiers},
 		server.CategoryCount{Category: "starboard-entries", Count: entryCount},
 		server.CategoryCount{Category: "starboard-message-flags", Count: flags},
+		server.CategoryCount{Category: "starboard-post-deletions", Count: deletions},
 	)
 }
 
 func (o *Owner) DeleteGuild(ctx context.Context, guildID uint64) ([]server.CategoryCount, error) {
 	id := int64(guildID)
-	var settings, emojis, tiers, entryCount, flags int64
+	var settings, emojis, tiers, entryCount, flags, deletions int64
 	err := pgx.BeginFunc(ctx, o.pool, func(tx pgx.Tx) (err error) {
 		q := sqlc.New(tx)
 		if settings, err = q.DeleteStarboardGuildSettings(ctx, id); err != nil {
@@ -100,6 +104,10 @@ func (o *Owner) DeleteGuild(ctx context.Context, guildID uint64) ([]server.Categ
 		}
 		if entryCount, err = q.DeleteStarboardGuildEntries(ctx, id); err != nil {
 			return fmt.Errorf("delete entries: %w", err)
+		}
+		// While the bot is in the guild it can still delete these posts, so the rows stay for it.
+		if deletions, err = q.DeleteStarboardGuildPostDeletions(ctx, sqlc.DeleteStarboardGuildPostDeletionsParams{GuildID: id, Bot: Bot}); err != nil {
+			return fmt.Errorf("delete post deletions: %w", err)
 		}
 		return nil
 	})
@@ -118,7 +126,7 @@ func (o *Owner) DeleteGuild(ctx context.Context, guildID uint64) ([]server.Categ
 		return nil, fmt.Errorf("delete late message flags: %w", err)
 	}
 	flags += late
-	return guildCategories(settings, emojis, tiers, entryCount, flags), nil
+	return guildCategories(settings, emojis, tiers, entryCount, flags, deletions), nil
 }
 
 type exportedEntry struct {

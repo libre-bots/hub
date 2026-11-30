@@ -2081,7 +2081,7 @@ type ReportStarsResponse struct {
 	Entry *Entry `protobuf:"bytes,2,opt,name=entry,proto3" json:"entry,omitempty"`
 	// Set with ACTION_CREATE and ACTION_MOVE, otherwise 0; pass it to ConfirmPost.
 	ClaimToken uint64 `protobuf:"varint,3,opt,name=claim_token,json=claimToken,proto3" json:"claim_token,omitempty"`
-	// The post to delete with ACTION_DELETE and ACTION_MOVE, otherwise absent; the hub no longer tracks it once it answers, so the bot retries the delete itself.
+	// The post to delete with ACTION_DELETE and ACTION_MOVE, otherwise absent; the bot deletes its messages and confirms each with ConfirmPostDeleted, and one it did not confirm comes back through TakePostsToDelete.
 	OldPost       *Post `protobuf:"bytes,4,opt,name=old_post,json=oldPost,proto3" json:"old_post,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2219,7 +2219,7 @@ func (x *ConfirmPostRequest) GetPost() *Post {
 
 type ConfirmPostResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// False when the claim was lost: delete the post.
+	// False when the claim was lost: the bot deletes the post's messages and confirms each with ConfirmPostDeleted, and one it did not confirm comes back through TakePostsToDelete.
 	Kept bool `protobuf:"varint,1,opt,name=kept,proto3" json:"kept,omitempty"`
 	// The latest upvote count; the bot reports again when the counts differ from the ones the post was built with.
 	Upvotes uint32 `protobuf:"varint,2,opt,name=upvotes,proto3" json:"upvotes,omitempty"`
@@ -2345,7 +2345,7 @@ func (x *RemoveEntryRequest) GetDeletePost() bool {
 
 type RemoveEntryResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Absent when there is no post to delete.
+	// The post to delete, absent when there is none; the bot deletes its messages and confirms each with ConfirmPostDeleted, and one it did not confirm comes back through TakePostsToDelete.
 	Post          *Post `protobuf:"bytes,1,opt,name=post,proto3" json:"post,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2459,7 +2459,7 @@ type MarkPostRemovedResponse struct {
 	Entry *Entry `protobuf:"bytes,2,opt,name=entry,proto3" json:"entry,omitempty"`
 	// Set with ACTION_CREATE, otherwise 0; pass it to ConfirmPost.
 	ClaimToken uint64 `protobuf:"varint,3,opt,name=claim_token,json=claimToken,proto3" json:"claim_token,omitempty"`
-	// The other message of a forward post, to delete; absent in the copy style.
+	// The other message of a forward post, absent in the copy style; the bot deletes it and confirms with ConfirmPostDeleted, and if it did not confirm, the message comes back through TakePostsToDelete.
 	Leftover      *Post `protobuf:"bytes,4,opt,name=leftover,proto3" json:"leftover,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2523,28 +2523,33 @@ func (x *MarkPostRemovedResponse) GetLeftover() *Post {
 	return nil
 }
 
-type ListEntriesByAuthorRequest struct {
+// One message of a post that the bot still has to delete; a forward post arrives as two.
+type PostToDelete struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The person whose entries are listed.
-	AuthorId      uint64 `protobuf:"varint,1,opt,name=author_id,json=authorId,proto3" json:"author_id,omitempty"`
+	// The guild of the post.
+	GuildId uint64 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
+	// The channel of the post.
+	ChannelId uint64 `protobuf:"varint,2,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
+	// The message to delete.
+	MessageId     uint64 `protobuf:"varint,3,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ListEntriesByAuthorRequest) Reset() {
-	*x = ListEntriesByAuthorRequest{}
+func (x *PostToDelete) Reset() {
+	*x = PostToDelete{}
 	mi := &file_librebots_starboard_v1_starboard_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListEntriesByAuthorRequest) String() string {
+func (x *PostToDelete) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListEntriesByAuthorRequest) ProtoMessage() {}
+func (*PostToDelete) ProtoMessage() {}
 
-func (x *ListEntriesByAuthorRequest) ProtoReflect() protoreflect.Message {
+func (x *PostToDelete) ProtoReflect() protoreflect.Message {
 	mi := &file_librebots_starboard_v1_starboard_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -2556,40 +2561,54 @@ func (x *ListEntriesByAuthorRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListEntriesByAuthorRequest.ProtoReflect.Descriptor instead.
-func (*ListEntriesByAuthorRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use PostToDelete.ProtoReflect.Descriptor instead.
+func (*PostToDelete) Descriptor() ([]byte, []int) {
 	return file_librebots_starboard_v1_starboard_proto_rawDescGZIP(), []int{30}
 }
 
-func (x *ListEntriesByAuthorRequest) GetAuthorId() uint64 {
+func (x *PostToDelete) GetGuildId() uint64 {
 	if x != nil {
-		return x.AuthorId
+		return x.GuildId
 	}
 	return 0
 }
 
-type ListEntriesByAuthorResponse struct {
+func (x *PostToDelete) GetChannelId() uint64 {
+	if x != nil {
+		return x.ChannelId
+	}
+	return 0
+}
+
+func (x *PostToDelete) GetMessageId() uint64 {
+	if x != nil {
+		return x.MessageId
+	}
+	return 0
+}
+
+type TakePostsToDeleteRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Ordered by guild and message id; empty when the person has none.
-	Entries       []*Entry `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
+	// The shards of the calling process; only messages in guilds on them are returned.
+	Shards        *v1.ShardSet `protobuf:"bytes,1,opt,name=shards,proto3" json:"shards,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ListEntriesByAuthorResponse) Reset() {
-	*x = ListEntriesByAuthorResponse{}
+func (x *TakePostsToDeleteRequest) Reset() {
+	*x = TakePostsToDeleteRequest{}
 	mi := &file_librebots_starboard_v1_starboard_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListEntriesByAuthorResponse) String() string {
+func (x *TakePostsToDeleteRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListEntriesByAuthorResponse) ProtoMessage() {}
+func (*TakePostsToDeleteRequest) ProtoMessage() {}
 
-func (x *ListEntriesByAuthorResponse) ProtoReflect() protoreflect.Message {
+func (x *TakePostsToDeleteRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_librebots_starboard_v1_starboard_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -2601,16 +2620,151 @@ func (x *ListEntriesByAuthorResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListEntriesByAuthorResponse.ProtoReflect.Descriptor instead.
-func (*ListEntriesByAuthorResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use TakePostsToDeleteRequest.ProtoReflect.Descriptor instead.
+func (*TakePostsToDeleteRequest) Descriptor() ([]byte, []int) {
 	return file_librebots_starboard_v1_starboard_proto_rawDescGZIP(), []int{31}
 }
 
-func (x *ListEntriesByAuthorResponse) GetEntries() []*Entry {
+func (x *TakePostsToDeleteRequest) GetShards() *v1.ShardSet {
 	if x != nil {
-		return x.Entries
+		return x.Shards
 	}
 	return nil
+}
+
+type TakePostsToDeleteResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// At most 100 messages, oldest first; empty when none is due.
+	Posts         []*PostToDelete `protobuf:"bytes,1,rep,name=posts,proto3" json:"posts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TakePostsToDeleteResponse) Reset() {
+	*x = TakePostsToDeleteResponse{}
+	mi := &file_librebots_starboard_v1_starboard_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TakePostsToDeleteResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TakePostsToDeleteResponse) ProtoMessage() {}
+
+func (x *TakePostsToDeleteResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_librebots_starboard_v1_starboard_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TakePostsToDeleteResponse.ProtoReflect.Descriptor instead.
+func (*TakePostsToDeleteResponse) Descriptor() ([]byte, []int) {
+	return file_librebots_starboard_v1_starboard_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *TakePostsToDeleteResponse) GetPosts() []*PostToDelete {
+	if x != nil {
+		return x.Posts
+	}
+	return nil
+}
+
+type ConfirmPostDeletedRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The guild of the post.
+	GuildId uint64 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
+	// The message that was deleted.
+	MessageId     uint64 `protobuf:"varint,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConfirmPostDeletedRequest) Reset() {
+	*x = ConfirmPostDeletedRequest{}
+	mi := &file_librebots_starboard_v1_starboard_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConfirmPostDeletedRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConfirmPostDeletedRequest) ProtoMessage() {}
+
+func (x *ConfirmPostDeletedRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_librebots_starboard_v1_starboard_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConfirmPostDeletedRequest.ProtoReflect.Descriptor instead.
+func (*ConfirmPostDeletedRequest) Descriptor() ([]byte, []int) {
+	return file_librebots_starboard_v1_starboard_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *ConfirmPostDeletedRequest) GetGuildId() uint64 {
+	if x != nil {
+		return x.GuildId
+	}
+	return 0
+}
+
+func (x *ConfirmPostDeletedRequest) GetMessageId() uint64 {
+	if x != nil {
+		return x.MessageId
+	}
+	return 0
+}
+
+type ConfirmPostDeletedResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConfirmPostDeletedResponse) Reset() {
+	*x = ConfirmPostDeletedResponse{}
+	mi := &file_librebots_starboard_v1_starboard_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConfirmPostDeletedResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConfirmPostDeletedResponse) ProtoMessage() {}
+
+func (x *ConfirmPostDeletedResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_librebots_starboard_v1_starboard_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConfirmPostDeletedResponse.ProtoReflect.Descriptor instead.
+func (*ConfirmPostDeletedResponse) Descriptor() ([]byte, []int) {
+	return file_librebots_starboard_v1_starboard_proto_rawDescGZIP(), []int{34}
 }
 
 var File_librebots_starboard_v1_starboard_proto protoreflect.FileDescriptor
@@ -2786,11 +2940,22 @@ const file_librebots_starboard_v1_starboard_proto_rawDesc = "" +
 	"\x05entry\x18\x02 \x01(\v2\x1d.librebots.starboard.v1.EntryR\x05entry\x12\x1f\n" +
 	"\vclaim_token\x18\x03 \x01(\x04R\n" +
 	"claimToken\x128\n" +
-	"\bleftover\x18\x04 \x01(\v2\x1c.librebots.starboard.v1.PostR\bleftover\"9\n" +
-	"\x1aListEntriesByAuthorRequest\x12\x1b\n" +
-	"\tauthor_id\x18\x01 \x01(\x04R\bauthorId\"V\n" +
-	"\x1bListEntriesByAuthorResponse\x127\n" +
-	"\aentries\x18\x01 \x03(\v2\x1d.librebots.starboard.v1.EntryR\aentries*\x81\x01\n" +
+	"\bleftover\x18\x04 \x01(\v2\x1c.librebots.starboard.v1.PostR\bleftover\"g\n" +
+	"\fPostToDelete\x12\x19\n" +
+	"\bguild_id\x18\x01 \x01(\x04R\aguildId\x12\x1d\n" +
+	"\n" +
+	"channel_id\x18\x02 \x01(\x04R\tchannelId\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x03 \x01(\x04R\tmessageId\"N\n" +
+	"\x18TakePostsToDeleteRequest\x122\n" +
+	"\x06shards\x18\x01 \x01(\v2\x1a.librebots.hub.v1.ShardSetR\x06shards\"W\n" +
+	"\x19TakePostsToDeleteResponse\x12:\n" +
+	"\x05posts\x18\x01 \x03(\v2$.librebots.starboard.v1.PostToDeleteR\x05posts\"U\n" +
+	"\x19ConfirmPostDeletedRequest\x12\x19\n" +
+	"\bguild_id\x18\x01 \x01(\x04R\aguildId\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x02 \x01(\x04R\tmessageId\"\x1c\n" +
+	"\x1aConfirmPostDeletedResponse*\x81\x01\n" +
 	"\vReactOnPost\x12\x1d\n" +
 	"\x19REACT_ON_POST_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12REACT_ON_POST_NONE\x10\x01\x12\x18\n" +
@@ -2839,14 +3004,15 @@ const file_librebots_starboard_v1_starboard_proto_rawDesc = "" +
 	"\x0eUpdateSettings\x12-.librebots.starboard.v1.UpdateSettingsRequest\x1a..librebots.starboard.v1.UpdateSettingsResponse\x12`\n" +
 	"\tSetEmojis\x12(.librebots.starboard.v1.SetEmojisRequest\x1a).librebots.starboard.v1.SetEmojisResponse\x12]\n" +
 	"\bSetTiers\x12'.librebots.starboard.v1.SetTiersRequest\x1a(.librebots.starboard.v1.SetTiersResponse\x12l\n" +
-	"\rResetSettings\x12,.librebots.starboard.v1.ResetSettingsRequest\x1a-.librebots.starboard.v1.ResetSettingsResponse2\x99\x05\n" +
+	"\rResetSettings\x12,.librebots.starboard.v1.ResetSettingsRequest\x1a-.librebots.starboard.v1.ResetSettingsResponse2\x90\x06\n" +
 	"\fEntryService\x12]\n" +
 	"\bGetEntry\x12'.librebots.starboard.v1.GetEntryRequest\x1a(.librebots.starboard.v1.GetEntryResponse\x12f\n" +
 	"\vReportStars\x12*.librebots.starboard.v1.ReportStarsRequest\x1a+.librebots.starboard.v1.ReportStarsResponse\x12f\n" +
 	"\vConfirmPost\x12*.librebots.starboard.v1.ConfirmPostRequest\x1a+.librebots.starboard.v1.ConfirmPostResponse\x12f\n" +
 	"\vRemoveEntry\x12*.librebots.starboard.v1.RemoveEntryRequest\x1a+.librebots.starboard.v1.RemoveEntryResponse\x12r\n" +
-	"\x0fMarkPostRemoved\x12..librebots.starboard.v1.MarkPostRemovedRequest\x1a/.librebots.starboard.v1.MarkPostRemovedResponse\x12~\n" +
-	"\x13ListEntriesByAuthor\x122.librebots.starboard.v1.ListEntriesByAuthorRequest\x1a3.librebots.starboard.v1.ListEntriesByAuthorResponseB\xe8\x01\n" +
+	"\x0fMarkPostRemoved\x12..librebots.starboard.v1.MarkPostRemovedRequest\x1a/.librebots.starboard.v1.MarkPostRemovedResponse\x12x\n" +
+	"\x11TakePostsToDelete\x120.librebots.starboard.v1.TakePostsToDeleteRequest\x1a1.librebots.starboard.v1.TakePostsToDeleteResponse\x12{\n" +
+	"\x12ConfirmPostDeleted\x121.librebots.starboard.v1.ConfirmPostDeletedRequest\x1a2.librebots.starboard.v1.ConfirmPostDeletedResponseB\xe8\x01\n" +
 	"\x1acom.librebots.starboard.v1B\x0eStarboardProtoP\x01Z@github.com/libre-bots/hub/gen/librebots/starboard/v1;starboardv1\xa2\x02\x03LSX\xaa\x02\x16Librebots.Starboard.V1\xca\x02\x16Librebots\\Starboard\\V1\xe2\x02\"Librebots\\Starboard\\V1\\GPBMetadata\xea\x02\x18Librebots::Starboard::V1b\x06proto3"
 
 var (
@@ -2862,50 +3028,53 @@ func file_librebots_starboard_v1_starboard_proto_rawDescGZIP() []byte {
 }
 
 var file_librebots_starboard_v1_starboard_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
-var file_librebots_starboard_v1_starboard_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
+var file_librebots_starboard_v1_starboard_proto_msgTypes = make([]protoimpl.MessageInfo, 35)
 var file_librebots_starboard_v1_starboard_proto_goTypes = []any{
-	(ReactOnPost)(0),                    // 0: librebots.starboard.v1.ReactOnPost
-	(OnPostDeleted)(0),                  // 1: librebots.starboard.v1.OnPostDeleted
-	(NameStyle)(0),                      // 2: librebots.starboard.v1.NameStyle
-	(JumpLink)(0),                       // 3: librebots.starboard.v1.JumpLink
-	(PostStyle)(0),                      // 4: librebots.starboard.v1.PostStyle
-	(EmojiKind)(0),                      // 5: librebots.starboard.v1.EmojiKind
-	(EntryState)(0),                     // 6: librebots.starboard.v1.EntryState
-	(Action)(0),                         // 7: librebots.starboard.v1.Action
-	(*Settings)(nil),                    // 8: librebots.starboard.v1.Settings
-	(*Emoji)(nil),                       // 9: librebots.starboard.v1.Emoji
-	(*BoardEmoji)(nil),                  // 10: librebots.starboard.v1.BoardEmoji
-	(*Tier)(nil),                        // 11: librebots.starboard.v1.Tier
-	(*Config)(nil),                      // 12: librebots.starboard.v1.Config
-	(*Post)(nil),                        // 13: librebots.starboard.v1.Post
-	(*MessageFlags)(nil),                // 14: librebots.starboard.v1.MessageFlags
-	(*Entry)(nil),                       // 15: librebots.starboard.v1.Entry
-	(*GetConfigRequest)(nil),            // 16: librebots.starboard.v1.GetConfigRequest
-	(*GetConfigResponse)(nil),           // 17: librebots.starboard.v1.GetConfigResponse
-	(*WatchConfigRequest)(nil),          // 18: librebots.starboard.v1.WatchConfigRequest
-	(*WatchConfigResponse)(nil),         // 19: librebots.starboard.v1.WatchConfigResponse
-	(*UpdateSettingsRequest)(nil),       // 20: librebots.starboard.v1.UpdateSettingsRequest
-	(*UpdateSettingsResponse)(nil),      // 21: librebots.starboard.v1.UpdateSettingsResponse
-	(*SetEmojisRequest)(nil),            // 22: librebots.starboard.v1.SetEmojisRequest
-	(*SetEmojisResponse)(nil),           // 23: librebots.starboard.v1.SetEmojisResponse
-	(*SetTiersRequest)(nil),             // 24: librebots.starboard.v1.SetTiersRequest
-	(*SetTiersResponse)(nil),            // 25: librebots.starboard.v1.SetTiersResponse
-	(*ResetSettingsRequest)(nil),        // 26: librebots.starboard.v1.ResetSettingsRequest
-	(*ResetSettingsResponse)(nil),       // 27: librebots.starboard.v1.ResetSettingsResponse
-	(*GetEntryRequest)(nil),             // 28: librebots.starboard.v1.GetEntryRequest
-	(*GetEntryResponse)(nil),            // 29: librebots.starboard.v1.GetEntryResponse
-	(*ReportStarsRequest)(nil),          // 30: librebots.starboard.v1.ReportStarsRequest
-	(*ReportStarsResponse)(nil),         // 31: librebots.starboard.v1.ReportStarsResponse
-	(*ConfirmPostRequest)(nil),          // 32: librebots.starboard.v1.ConfirmPostRequest
-	(*ConfirmPostResponse)(nil),         // 33: librebots.starboard.v1.ConfirmPostResponse
-	(*RemoveEntryRequest)(nil),          // 34: librebots.starboard.v1.RemoveEntryRequest
-	(*RemoveEntryResponse)(nil),         // 35: librebots.starboard.v1.RemoveEntryResponse
-	(*MarkPostRemovedRequest)(nil),      // 36: librebots.starboard.v1.MarkPostRemovedRequest
-	(*MarkPostRemovedResponse)(nil),     // 37: librebots.starboard.v1.MarkPostRemovedResponse
-	(*ListEntriesByAuthorRequest)(nil),  // 38: librebots.starboard.v1.ListEntriesByAuthorRequest
-	(*ListEntriesByAuthorResponse)(nil), // 39: librebots.starboard.v1.ListEntriesByAuthorResponse
-	(*v1.ShardSet)(nil),                 // 40: librebots.hub.v1.ShardSet
-	(*fieldmaskpb.FieldMask)(nil),       // 41: google.protobuf.FieldMask
+	(ReactOnPost)(0),                   // 0: librebots.starboard.v1.ReactOnPost
+	(OnPostDeleted)(0),                 // 1: librebots.starboard.v1.OnPostDeleted
+	(NameStyle)(0),                     // 2: librebots.starboard.v1.NameStyle
+	(JumpLink)(0),                      // 3: librebots.starboard.v1.JumpLink
+	(PostStyle)(0),                     // 4: librebots.starboard.v1.PostStyle
+	(EmojiKind)(0),                     // 5: librebots.starboard.v1.EmojiKind
+	(EntryState)(0),                    // 6: librebots.starboard.v1.EntryState
+	(Action)(0),                        // 7: librebots.starboard.v1.Action
+	(*Settings)(nil),                   // 8: librebots.starboard.v1.Settings
+	(*Emoji)(nil),                      // 9: librebots.starboard.v1.Emoji
+	(*BoardEmoji)(nil),                 // 10: librebots.starboard.v1.BoardEmoji
+	(*Tier)(nil),                       // 11: librebots.starboard.v1.Tier
+	(*Config)(nil),                     // 12: librebots.starboard.v1.Config
+	(*Post)(nil),                       // 13: librebots.starboard.v1.Post
+	(*MessageFlags)(nil),               // 14: librebots.starboard.v1.MessageFlags
+	(*Entry)(nil),                      // 15: librebots.starboard.v1.Entry
+	(*GetConfigRequest)(nil),           // 16: librebots.starboard.v1.GetConfigRequest
+	(*GetConfigResponse)(nil),          // 17: librebots.starboard.v1.GetConfigResponse
+	(*WatchConfigRequest)(nil),         // 18: librebots.starboard.v1.WatchConfigRequest
+	(*WatchConfigResponse)(nil),        // 19: librebots.starboard.v1.WatchConfigResponse
+	(*UpdateSettingsRequest)(nil),      // 20: librebots.starboard.v1.UpdateSettingsRequest
+	(*UpdateSettingsResponse)(nil),     // 21: librebots.starboard.v1.UpdateSettingsResponse
+	(*SetEmojisRequest)(nil),           // 22: librebots.starboard.v1.SetEmojisRequest
+	(*SetEmojisResponse)(nil),          // 23: librebots.starboard.v1.SetEmojisResponse
+	(*SetTiersRequest)(nil),            // 24: librebots.starboard.v1.SetTiersRequest
+	(*SetTiersResponse)(nil),           // 25: librebots.starboard.v1.SetTiersResponse
+	(*ResetSettingsRequest)(nil),       // 26: librebots.starboard.v1.ResetSettingsRequest
+	(*ResetSettingsResponse)(nil),      // 27: librebots.starboard.v1.ResetSettingsResponse
+	(*GetEntryRequest)(nil),            // 28: librebots.starboard.v1.GetEntryRequest
+	(*GetEntryResponse)(nil),           // 29: librebots.starboard.v1.GetEntryResponse
+	(*ReportStarsRequest)(nil),         // 30: librebots.starboard.v1.ReportStarsRequest
+	(*ReportStarsResponse)(nil),        // 31: librebots.starboard.v1.ReportStarsResponse
+	(*ConfirmPostRequest)(nil),         // 32: librebots.starboard.v1.ConfirmPostRequest
+	(*ConfirmPostResponse)(nil),        // 33: librebots.starboard.v1.ConfirmPostResponse
+	(*RemoveEntryRequest)(nil),         // 34: librebots.starboard.v1.RemoveEntryRequest
+	(*RemoveEntryResponse)(nil),        // 35: librebots.starboard.v1.RemoveEntryResponse
+	(*MarkPostRemovedRequest)(nil),     // 36: librebots.starboard.v1.MarkPostRemovedRequest
+	(*MarkPostRemovedResponse)(nil),    // 37: librebots.starboard.v1.MarkPostRemovedResponse
+	(*PostToDelete)(nil),               // 38: librebots.starboard.v1.PostToDelete
+	(*TakePostsToDeleteRequest)(nil),   // 39: librebots.starboard.v1.TakePostsToDeleteRequest
+	(*TakePostsToDeleteResponse)(nil),  // 40: librebots.starboard.v1.TakePostsToDeleteResponse
+	(*ConfirmPostDeletedRequest)(nil),  // 41: librebots.starboard.v1.ConfirmPostDeletedRequest
+	(*ConfirmPostDeletedResponse)(nil), // 42: librebots.starboard.v1.ConfirmPostDeletedResponse
+	(*v1.ShardSet)(nil),                // 43: librebots.hub.v1.ShardSet
+	(*fieldmaskpb.FieldMask)(nil),      // 44: google.protobuf.FieldMask
 }
 var file_librebots_starboard_v1_starboard_proto_depIdxs = []int32{
 	0,  // 0: librebots.starboard.v1.Settings.react_on_post:type_name -> librebots.starboard.v1.ReactOnPost
@@ -2923,10 +3092,10 @@ var file_librebots_starboard_v1_starboard_proto_depIdxs = []int32{
 	13, // 12: librebots.starboard.v1.Entry.post:type_name -> librebots.starboard.v1.Post
 	14, // 13: librebots.starboard.v1.Entry.flags:type_name -> librebots.starboard.v1.MessageFlags
 	12, // 14: librebots.starboard.v1.GetConfigResponse.config:type_name -> librebots.starboard.v1.Config
-	40, // 15: librebots.starboard.v1.WatchConfigRequest.shards:type_name -> librebots.hub.v1.ShardSet
+	43, // 15: librebots.starboard.v1.WatchConfigRequest.shards:type_name -> librebots.hub.v1.ShardSet
 	12, // 16: librebots.starboard.v1.WatchConfigResponse.config:type_name -> librebots.starboard.v1.Config
 	8,  // 17: librebots.starboard.v1.UpdateSettingsRequest.settings:type_name -> librebots.starboard.v1.Settings
-	41, // 18: librebots.starboard.v1.UpdateSettingsRequest.update_mask:type_name -> google.protobuf.FieldMask
+	44, // 18: librebots.starboard.v1.UpdateSettingsRequest.update_mask:type_name -> google.protobuf.FieldMask
 	12, // 19: librebots.starboard.v1.UpdateSettingsResponse.config:type_name -> librebots.starboard.v1.Config
 	10, // 20: librebots.starboard.v1.SetEmojisRequest.emojis:type_name -> librebots.starboard.v1.BoardEmoji
 	12, // 21: librebots.starboard.v1.SetEmojisResponse.config:type_name -> librebots.starboard.v1.Config
@@ -2943,36 +3112,39 @@ var file_librebots_starboard_v1_starboard_proto_depIdxs = []int32{
 	7,  // 32: librebots.starboard.v1.MarkPostRemovedResponse.action:type_name -> librebots.starboard.v1.Action
 	15, // 33: librebots.starboard.v1.MarkPostRemovedResponse.entry:type_name -> librebots.starboard.v1.Entry
 	13, // 34: librebots.starboard.v1.MarkPostRemovedResponse.leftover:type_name -> librebots.starboard.v1.Post
-	15, // 35: librebots.starboard.v1.ListEntriesByAuthorResponse.entries:type_name -> librebots.starboard.v1.Entry
-	16, // 36: librebots.starboard.v1.ConfigService.GetConfig:input_type -> librebots.starboard.v1.GetConfigRequest
-	18, // 37: librebots.starboard.v1.ConfigService.WatchConfig:input_type -> librebots.starboard.v1.WatchConfigRequest
-	20, // 38: librebots.starboard.v1.ConfigService.UpdateSettings:input_type -> librebots.starboard.v1.UpdateSettingsRequest
-	22, // 39: librebots.starboard.v1.ConfigService.SetEmojis:input_type -> librebots.starboard.v1.SetEmojisRequest
-	24, // 40: librebots.starboard.v1.ConfigService.SetTiers:input_type -> librebots.starboard.v1.SetTiersRequest
-	26, // 41: librebots.starboard.v1.ConfigService.ResetSettings:input_type -> librebots.starboard.v1.ResetSettingsRequest
-	28, // 42: librebots.starboard.v1.EntryService.GetEntry:input_type -> librebots.starboard.v1.GetEntryRequest
-	30, // 43: librebots.starboard.v1.EntryService.ReportStars:input_type -> librebots.starboard.v1.ReportStarsRequest
-	32, // 44: librebots.starboard.v1.EntryService.ConfirmPost:input_type -> librebots.starboard.v1.ConfirmPostRequest
-	34, // 45: librebots.starboard.v1.EntryService.RemoveEntry:input_type -> librebots.starboard.v1.RemoveEntryRequest
-	36, // 46: librebots.starboard.v1.EntryService.MarkPostRemoved:input_type -> librebots.starboard.v1.MarkPostRemovedRequest
-	38, // 47: librebots.starboard.v1.EntryService.ListEntriesByAuthor:input_type -> librebots.starboard.v1.ListEntriesByAuthorRequest
-	17, // 48: librebots.starboard.v1.ConfigService.GetConfig:output_type -> librebots.starboard.v1.GetConfigResponse
-	19, // 49: librebots.starboard.v1.ConfigService.WatchConfig:output_type -> librebots.starboard.v1.WatchConfigResponse
-	21, // 50: librebots.starboard.v1.ConfigService.UpdateSettings:output_type -> librebots.starboard.v1.UpdateSettingsResponse
-	23, // 51: librebots.starboard.v1.ConfigService.SetEmojis:output_type -> librebots.starboard.v1.SetEmojisResponse
-	25, // 52: librebots.starboard.v1.ConfigService.SetTiers:output_type -> librebots.starboard.v1.SetTiersResponse
-	27, // 53: librebots.starboard.v1.ConfigService.ResetSettings:output_type -> librebots.starboard.v1.ResetSettingsResponse
-	29, // 54: librebots.starboard.v1.EntryService.GetEntry:output_type -> librebots.starboard.v1.GetEntryResponse
-	31, // 55: librebots.starboard.v1.EntryService.ReportStars:output_type -> librebots.starboard.v1.ReportStarsResponse
-	33, // 56: librebots.starboard.v1.EntryService.ConfirmPost:output_type -> librebots.starboard.v1.ConfirmPostResponse
-	35, // 57: librebots.starboard.v1.EntryService.RemoveEntry:output_type -> librebots.starboard.v1.RemoveEntryResponse
-	37, // 58: librebots.starboard.v1.EntryService.MarkPostRemoved:output_type -> librebots.starboard.v1.MarkPostRemovedResponse
-	39, // 59: librebots.starboard.v1.EntryService.ListEntriesByAuthor:output_type -> librebots.starboard.v1.ListEntriesByAuthorResponse
-	48, // [48:60] is the sub-list for method output_type
-	36, // [36:48] is the sub-list for method input_type
-	36, // [36:36] is the sub-list for extension type_name
-	36, // [36:36] is the sub-list for extension extendee
-	0,  // [0:36] is the sub-list for field type_name
+	43, // 35: librebots.starboard.v1.TakePostsToDeleteRequest.shards:type_name -> librebots.hub.v1.ShardSet
+	38, // 36: librebots.starboard.v1.TakePostsToDeleteResponse.posts:type_name -> librebots.starboard.v1.PostToDelete
+	16, // 37: librebots.starboard.v1.ConfigService.GetConfig:input_type -> librebots.starboard.v1.GetConfigRequest
+	18, // 38: librebots.starboard.v1.ConfigService.WatchConfig:input_type -> librebots.starboard.v1.WatchConfigRequest
+	20, // 39: librebots.starboard.v1.ConfigService.UpdateSettings:input_type -> librebots.starboard.v1.UpdateSettingsRequest
+	22, // 40: librebots.starboard.v1.ConfigService.SetEmojis:input_type -> librebots.starboard.v1.SetEmojisRequest
+	24, // 41: librebots.starboard.v1.ConfigService.SetTiers:input_type -> librebots.starboard.v1.SetTiersRequest
+	26, // 42: librebots.starboard.v1.ConfigService.ResetSettings:input_type -> librebots.starboard.v1.ResetSettingsRequest
+	28, // 43: librebots.starboard.v1.EntryService.GetEntry:input_type -> librebots.starboard.v1.GetEntryRequest
+	30, // 44: librebots.starboard.v1.EntryService.ReportStars:input_type -> librebots.starboard.v1.ReportStarsRequest
+	32, // 45: librebots.starboard.v1.EntryService.ConfirmPost:input_type -> librebots.starboard.v1.ConfirmPostRequest
+	34, // 46: librebots.starboard.v1.EntryService.RemoveEntry:input_type -> librebots.starboard.v1.RemoveEntryRequest
+	36, // 47: librebots.starboard.v1.EntryService.MarkPostRemoved:input_type -> librebots.starboard.v1.MarkPostRemovedRequest
+	39, // 48: librebots.starboard.v1.EntryService.TakePostsToDelete:input_type -> librebots.starboard.v1.TakePostsToDeleteRequest
+	41, // 49: librebots.starboard.v1.EntryService.ConfirmPostDeleted:input_type -> librebots.starboard.v1.ConfirmPostDeletedRequest
+	17, // 50: librebots.starboard.v1.ConfigService.GetConfig:output_type -> librebots.starboard.v1.GetConfigResponse
+	19, // 51: librebots.starboard.v1.ConfigService.WatchConfig:output_type -> librebots.starboard.v1.WatchConfigResponse
+	21, // 52: librebots.starboard.v1.ConfigService.UpdateSettings:output_type -> librebots.starboard.v1.UpdateSettingsResponse
+	23, // 53: librebots.starboard.v1.ConfigService.SetEmojis:output_type -> librebots.starboard.v1.SetEmojisResponse
+	25, // 54: librebots.starboard.v1.ConfigService.SetTiers:output_type -> librebots.starboard.v1.SetTiersResponse
+	27, // 55: librebots.starboard.v1.ConfigService.ResetSettings:output_type -> librebots.starboard.v1.ResetSettingsResponse
+	29, // 56: librebots.starboard.v1.EntryService.GetEntry:output_type -> librebots.starboard.v1.GetEntryResponse
+	31, // 57: librebots.starboard.v1.EntryService.ReportStars:output_type -> librebots.starboard.v1.ReportStarsResponse
+	33, // 58: librebots.starboard.v1.EntryService.ConfirmPost:output_type -> librebots.starboard.v1.ConfirmPostResponse
+	35, // 59: librebots.starboard.v1.EntryService.RemoveEntry:output_type -> librebots.starboard.v1.RemoveEntryResponse
+	37, // 60: librebots.starboard.v1.EntryService.MarkPostRemoved:output_type -> librebots.starboard.v1.MarkPostRemovedResponse
+	40, // 61: librebots.starboard.v1.EntryService.TakePostsToDelete:output_type -> librebots.starboard.v1.TakePostsToDeleteResponse
+	42, // 62: librebots.starboard.v1.EntryService.ConfirmPostDeleted:output_type -> librebots.starboard.v1.ConfirmPostDeletedResponse
+	50, // [50:63] is the sub-list for method output_type
+	37, // [37:50] is the sub-list for method input_type
+	37, // [37:37] is the sub-list for extension type_name
+	37, // [37:37] is the sub-list for extension extendee
+	0,  // [0:37] is the sub-list for field type_name
 }
 
 func init() { file_librebots_starboard_v1_starboard_proto_init() }
@@ -2992,7 +3164,7 @@ func file_librebots_starboard_v1_starboard_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_librebots_starboard_v1_starboard_proto_rawDesc), len(file_librebots_starboard_v1_starboard_proto_rawDesc)),
 			NumEnums:      8,
-			NumMessages:   32,
+			NumMessages:   35,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

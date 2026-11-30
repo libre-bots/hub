@@ -41,6 +41,27 @@ func TestMarkPostRemovedByEitherMessage(t *testing.T) {
 	require.Nil(t, none.Entry)
 }
 
+func TestMarkPostRemovedQueuesTheOtherMessage(t *testing.T) {
+	c, env := setup(t)
+	postForward(t, c, 1)
+	postForward(t, c, 2)
+	post(t, c, 3)
+	env.Clock.Advance(time.Minute)
+
+	markRemoved(t, c, postOf(3).MessageId, starboardv1.OnPostDeleted_ON_POST_DELETED_NOTHING)
+	require.Empty(t, queued(t, env, testGuild))
+
+	markRemoved(t, c, postOf(1).MessageId, starboardv1.OnPostDeleted_ON_POST_DELETED_NOTHING)
+	markRemoved(t, c, 2+9000, starboardv1.OnPostDeleted_ON_POST_DELETED_NOTHING)
+	rows := queued(t, env, testGuild)
+	require.Len(t, rows, 2)
+	for i, message := range []uint64{postOf(2).MessageId, 1 + 9000} {
+		require.Equal(t, int64(testBoard), rows[i].Channel)
+		require.EqualValues(t, message, rows[i].Message)
+		require.True(t, env.Clock.Now().Equal(*rows[i].HandedOutAt))
+	}
+}
+
 func TestMarkPostRemovedActions(t *testing.T) {
 	c, env := setup(t)
 

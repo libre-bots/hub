@@ -29,6 +29,8 @@ const (
 	otherBoard  = 101
 )
 
+var allShards = &hubv1.ShardSet{ShardIds: []uint32{0}, ShardCount: 1}
+
 type storedEntry struct {
 	State          string
 	Upvotes        int32
@@ -173,4 +175,43 @@ func waitForACallBlockedOnALock(t *testing.T, env *testkit.Env) {
 			SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND pid <> pg_backend_pid())`).Scan(&waiting)
 		return err == nil && waiting
 	}, 10*time.Second, 20*time.Millisecond)
+}
+
+type queuedMessage struct {
+	Channel     int64
+	Message     int64
+	HandedOutAt *time.Time
+}
+
+func queue(t *testing.T, env *testkit.Env, guild, channel, message uint64, handedOut *time.Time) {
+	t.Helper()
+	_, err := env.Pool.Exec(context.Background(), `
+		INSERT INTO starboard_post_deletions (guild_id, channel_id, message_id, created_at, handed_out_at)
+		VALUES ($1, $2, $3, $4, $5)`,
+		int64(guild), int64(channel), int64(message), env.Clock.Now(), handedOut)
+	require.NoError(t, err)
+}
+
+func queued(t *testing.T, env *testkit.Env, guild uint64) []queuedMessage {
+	t.Helper()
+	rows, err := env.Pool.Query(context.Background(), `
+		SELECT channel_id, message_id, handed_out_at FROM starboard_post_deletions
+		WHERE guild_id = $1 ORDER BY message_id`, int64(guild))
+	require.NoError(t, err)
+	defer rows.Close()
+	var out []queuedMessage
+	for rows.Next() {
+		var m queuedMessage
+		require.NoError(t, rows.Scan(&m.Channel, &m.Message, &m.HandedOutAt))
+		out = append(out, m)
+	}
+	require.NoError(t, rows.Err())
+	return out
+}
+
+func take(t *testing.T, c starboardv1.EntryServiceClient, set *hubv1.ShardSet) []*starboardv1.PostToDelete {
+	t.Helper()
+	resp, err := c.TakePostsToDelete(context.Background(), &starboardv1.TakePostsToDeleteRequest{Shards: set})
+	require.NoError(t, err)
+	return resp.Posts
 }

@@ -333,12 +333,13 @@ var ConfigService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	EntryService_GetEntry_FullMethodName            = "/librebots.starboard.v1.EntryService/GetEntry"
-	EntryService_ReportStars_FullMethodName         = "/librebots.starboard.v1.EntryService/ReportStars"
-	EntryService_ConfirmPost_FullMethodName         = "/librebots.starboard.v1.EntryService/ConfirmPost"
-	EntryService_RemoveEntry_FullMethodName         = "/librebots.starboard.v1.EntryService/RemoveEntry"
-	EntryService_MarkPostRemoved_FullMethodName     = "/librebots.starboard.v1.EntryService/MarkPostRemoved"
-	EntryService_ListEntriesByAuthor_FullMethodName = "/librebots.starboard.v1.EntryService/ListEntriesByAuthor"
+	EntryService_GetEntry_FullMethodName           = "/librebots.starboard.v1.EntryService/GetEntry"
+	EntryService_ReportStars_FullMethodName        = "/librebots.starboard.v1.EntryService/ReportStars"
+	EntryService_ConfirmPost_FullMethodName        = "/librebots.starboard.v1.EntryService/ConfirmPost"
+	EntryService_RemoveEntry_FullMethodName        = "/librebots.starboard.v1.EntryService/RemoveEntry"
+	EntryService_MarkPostRemoved_FullMethodName    = "/librebots.starboard.v1.EntryService/MarkPostRemoved"
+	EntryService_TakePostsToDelete_FullMethodName  = "/librebots.starboard.v1.EntryService/TakePostsToDelete"
+	EntryService_ConfirmPostDeleted_FullMethodName = "/librebots.starboard.v1.EntryService/ConfirmPostDeleted"
 )
 
 // EntryServiceClient is the client API for EntryService service.
@@ -352,14 +353,16 @@ type EntryServiceClient interface {
 	GetEntry(ctx context.Context, in *GetEntryRequest, opts ...grpc.CallOption) (*GetEntryResponse, error)
 	// Sends the bot's own evaluation of a message and returns what the bot must do: nothing, create, update, delete or move the post. The hub decides in one transaction following the entry lifecycle. NOT_FOUND with REASON_GUILD_NOT_REGISTERED when the message would get its entry in a guild that is unknown or has left.
 	ReportStars(ctx context.Context, in *ReportStarsRequest, opts ...grpc.CallOption) (*ReportStarsResponse, error)
-	// Confirms that the claimed post was sent and returns the latest counts; kept is false when the claim was lost, or cleared a day after it was made, and the bot must delete the post; a repeated call with the confirmed post returns kept true. A report during the claim only stores counts, so the bot reports again when the returned counts differ from the ones the post was built with.
+	// Confirms that the claimed post was sent and returns the latest counts; kept is false when the claim was lost, or cleared a day after it was made: the bot deletes the post's messages and confirms each with ConfirmPostDeleted, and one it did not confirm comes back through TakePostsToDelete. A repeated call with the confirmed post returns kept true. A report during the claim only stores counts, so the bot reports again when the returned counts differ from the ones the post was built with.
 	ConfirmPost(ctx context.Context, in *ConfirmPostRequest, opts ...grpc.CallOption) (*ConfirmPostResponse, error)
 	// For a deleted original only. With delete_post it deletes the entry and the message's moderator flags and returns the post to delete; without it the post stays and the counts no longer change.
 	RemoveEntry(ctx context.Context, in *RemoveEntryRequest, opts ...grpc.CallOption) (*RemoveEntryResponse, error)
 	// Records that the post, or its count message, was deleted by hand: the entry goes off and on_post_deleted applies. ON_POST_DELETED_REPOST answers with ACTION_CREATE and a claim, but with ACTION_NONE when the message is frozen or trashed or its original was deleted, so the bot posts again only on ACTION_CREATE.
 	MarkPostRemoved(ctx context.Context, in *MarkPostRemovedRequest, opts ...grpc.CallOption) (*MarkPostRemovedResponse, error)
-	// Lists every entry whose message the person wrote, for the deletion hook: the bot deletes the person's posts, then calls PrivacyService.DeleteUserData, which removes the entries and keeps the moderator flags.
-	ListEntriesByAuthor(ctx context.Context, in *ListEntriesByAuthorRequest, opts ...grpc.CallOption) (*ListEntriesByAuthorResponse, error)
+	// Returns up to 100 messages of posts the bot must delete, in the guilds on the shards that the bot is in; the bot calls again while it gets 100. A message handed out is not returned again for an hour, and one carried in the answer of another call counts as handed out at that moment. The bot confirms each one it deleted with ConfirmPostDeleted, and also one Discord no longer knows, which would otherwise come back every hour; it does not confirm one Discord refuses to delete, which comes back an hour later.
+	TakePostsToDelete(ctx context.Context, in *TakePostsToDeleteRequest, opts ...grpc.CallOption) (*TakePostsToDeleteResponse, error)
+	// Removes a message from the posts to delete; it succeeds when the message is not listed. The bot calls it for a message it deleted and for one Discord no longer knows, but not for one Discord refuses to delete, which TakePostsToDelete returns again an hour later.
+	ConfirmPostDeleted(ctx context.Context, in *ConfirmPostDeletedRequest, opts ...grpc.CallOption) (*ConfirmPostDeletedResponse, error)
 }
 
 type entryServiceClient struct {
@@ -420,10 +423,20 @@ func (c *entryServiceClient) MarkPostRemoved(ctx context.Context, in *MarkPostRe
 	return out, nil
 }
 
-func (c *entryServiceClient) ListEntriesByAuthor(ctx context.Context, in *ListEntriesByAuthorRequest, opts ...grpc.CallOption) (*ListEntriesByAuthorResponse, error) {
+func (c *entryServiceClient) TakePostsToDelete(ctx context.Context, in *TakePostsToDeleteRequest, opts ...grpc.CallOption) (*TakePostsToDeleteResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ListEntriesByAuthorResponse)
-	err := c.cc.Invoke(ctx, EntryService_ListEntriesByAuthor_FullMethodName, in, out, cOpts...)
+	out := new(TakePostsToDeleteResponse)
+	err := c.cc.Invoke(ctx, EntryService_TakePostsToDelete_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *entryServiceClient) ConfirmPostDeleted(ctx context.Context, in *ConfirmPostDeletedRequest, opts ...grpc.CallOption) (*ConfirmPostDeletedResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ConfirmPostDeletedResponse)
+	err := c.cc.Invoke(ctx, EntryService_ConfirmPostDeleted_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -441,14 +454,16 @@ type EntryServiceServer interface {
 	GetEntry(context.Context, *GetEntryRequest) (*GetEntryResponse, error)
 	// Sends the bot's own evaluation of a message and returns what the bot must do: nothing, create, update, delete or move the post. The hub decides in one transaction following the entry lifecycle. NOT_FOUND with REASON_GUILD_NOT_REGISTERED when the message would get its entry in a guild that is unknown or has left.
 	ReportStars(context.Context, *ReportStarsRequest) (*ReportStarsResponse, error)
-	// Confirms that the claimed post was sent and returns the latest counts; kept is false when the claim was lost, or cleared a day after it was made, and the bot must delete the post; a repeated call with the confirmed post returns kept true. A report during the claim only stores counts, so the bot reports again when the returned counts differ from the ones the post was built with.
+	// Confirms that the claimed post was sent and returns the latest counts; kept is false when the claim was lost, or cleared a day after it was made: the bot deletes the post's messages and confirms each with ConfirmPostDeleted, and one it did not confirm comes back through TakePostsToDelete. A repeated call with the confirmed post returns kept true. A report during the claim only stores counts, so the bot reports again when the returned counts differ from the ones the post was built with.
 	ConfirmPost(context.Context, *ConfirmPostRequest) (*ConfirmPostResponse, error)
 	// For a deleted original only. With delete_post it deletes the entry and the message's moderator flags and returns the post to delete; without it the post stays and the counts no longer change.
 	RemoveEntry(context.Context, *RemoveEntryRequest) (*RemoveEntryResponse, error)
 	// Records that the post, or its count message, was deleted by hand: the entry goes off and on_post_deleted applies. ON_POST_DELETED_REPOST answers with ACTION_CREATE and a claim, but with ACTION_NONE when the message is frozen or trashed or its original was deleted, so the bot posts again only on ACTION_CREATE.
 	MarkPostRemoved(context.Context, *MarkPostRemovedRequest) (*MarkPostRemovedResponse, error)
-	// Lists every entry whose message the person wrote, for the deletion hook: the bot deletes the person's posts, then calls PrivacyService.DeleteUserData, which removes the entries and keeps the moderator flags.
-	ListEntriesByAuthor(context.Context, *ListEntriesByAuthorRequest) (*ListEntriesByAuthorResponse, error)
+	// Returns up to 100 messages of posts the bot must delete, in the guilds on the shards that the bot is in; the bot calls again while it gets 100. A message handed out is not returned again for an hour, and one carried in the answer of another call counts as handed out at that moment. The bot confirms each one it deleted with ConfirmPostDeleted, and also one Discord no longer knows, which would otherwise come back every hour; it does not confirm one Discord refuses to delete, which comes back an hour later.
+	TakePostsToDelete(context.Context, *TakePostsToDeleteRequest) (*TakePostsToDeleteResponse, error)
+	// Removes a message from the posts to delete; it succeeds when the message is not listed. The bot calls it for a message it deleted and for one Discord no longer knows, but not for one Discord refuses to delete, which TakePostsToDelete returns again an hour later.
+	ConfirmPostDeleted(context.Context, *ConfirmPostDeletedRequest) (*ConfirmPostDeletedResponse, error)
 	mustEmbedUnimplementedEntryServiceServer()
 }
 
@@ -474,8 +489,11 @@ func (UnimplementedEntryServiceServer) RemoveEntry(context.Context, *RemoveEntry
 func (UnimplementedEntryServiceServer) MarkPostRemoved(context.Context, *MarkPostRemovedRequest) (*MarkPostRemovedResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method MarkPostRemoved not implemented")
 }
-func (UnimplementedEntryServiceServer) ListEntriesByAuthor(context.Context, *ListEntriesByAuthorRequest) (*ListEntriesByAuthorResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method ListEntriesByAuthor not implemented")
+func (UnimplementedEntryServiceServer) TakePostsToDelete(context.Context, *TakePostsToDeleteRequest) (*TakePostsToDeleteResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method TakePostsToDelete not implemented")
+}
+func (UnimplementedEntryServiceServer) ConfirmPostDeleted(context.Context, *ConfirmPostDeletedRequest) (*ConfirmPostDeletedResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ConfirmPostDeleted not implemented")
 }
 func (UnimplementedEntryServiceServer) mustEmbedUnimplementedEntryServiceServer() {}
 func (UnimplementedEntryServiceServer) testEmbeddedByValue()                      {}
@@ -588,20 +606,38 @@ func _EntryService_MarkPostRemoved_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
-func _EntryService_ListEntriesByAuthor_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ListEntriesByAuthorRequest)
+func _EntryService_TakePostsToDelete_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TakePostsToDeleteRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(EntryServiceServer).ListEntriesByAuthor(ctx, in)
+		return srv.(EntryServiceServer).TakePostsToDelete(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: EntryService_ListEntriesByAuthor_FullMethodName,
+		FullMethod: EntryService_TakePostsToDelete_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(EntryServiceServer).ListEntriesByAuthor(ctx, req.(*ListEntriesByAuthorRequest))
+		return srv.(EntryServiceServer).TakePostsToDelete(ctx, req.(*TakePostsToDeleteRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _EntryService_ConfirmPostDeleted_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ConfirmPostDeletedRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(EntryServiceServer).ConfirmPostDeleted(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: EntryService_ConfirmPostDeleted_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(EntryServiceServer).ConfirmPostDeleted(ctx, req.(*ConfirmPostDeletedRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -634,8 +670,12 @@ var EntryService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _EntryService_MarkPostRemoved_Handler,
 		},
 		{
-			MethodName: "ListEntriesByAuthor",
-			Handler:    _EntryService_ListEntriesByAuthor_Handler,
+			MethodName: "TakePostsToDelete",
+			Handler:    _EntryService_TakePostsToDelete_Handler,
+		},
+		{
+			MethodName: "ConfirmPostDeleted",
+			Handler:    _EntryService_ConfirmPostDeleted_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

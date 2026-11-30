@@ -145,6 +145,21 @@ func (q *Queries) DeleteStarboardMessageFlags(ctx context.Context, arg DeleteSta
 	return err
 }
 
+const deleteStarboardPostDeletion = `-- name: DeleteStarboardPostDeletion :exec
+DELETE FROM starboard_post_deletions
+WHERE guild_id = $1 AND message_id = $2
+`
+
+type DeleteStarboardPostDeletionParams struct {
+	GuildID   int64
+	MessageID int64
+}
+
+func (q *Queries) DeleteStarboardPostDeletion(ctx context.Context, arg DeleteStarboardPostDeletionParams) error {
+	_, err := q.db.Exec(ctx, deleteStarboardPostDeletion, arg.GuildID, arg.MessageID)
+	return err
+}
+
 const findStarboardEntryMessageByPost = `-- name: FindStarboardEntryMessageByPost :one
 SELECT message_id FROM starboard_entries
 WHERE guild_id = $1 AND (post_message_id = $2::bigint OR count_message_id = $2::bigint)
@@ -195,39 +210,6 @@ func (q *Queries) FreezeStarboardMessage(ctx context.Context, arg FreezeStarboar
 		&i.Forced,
 		&i.UpdatedAt,
 	)
-	return i, err
-}
-
-const getConfirmedStarboardPost = `-- name: GetConfirmedStarboardPost :one
-SELECT upvotes, downvotes FROM starboard_entries
-WHERE guild_id = $1 AND message_id = $2 AND state = 'posted'
-    AND post_channel_id = $3::bigint AND post_message_id = $4::bigint
-    AND count_message_id IS NOT DISTINCT FROM $5::bigint
-`
-
-type GetConfirmedStarboardPostParams struct {
-	GuildID        int64
-	MessageID      int64
-	PostChannelID  int64
-	PostMessageID  int64
-	CountMessageID *int64
-}
-
-type GetConfirmedStarboardPostRow struct {
-	Upvotes   int32
-	Downvotes int32
-}
-
-func (q *Queries) GetConfirmedStarboardPost(ctx context.Context, arg GetConfirmedStarboardPostParams) (GetConfirmedStarboardPostRow, error) {
-	row := q.db.QueryRow(ctx, getConfirmedStarboardPost,
-		arg.GuildID,
-		arg.MessageID,
-		arg.PostChannelID,
-		arg.PostMessageID,
-		arg.CountMessageID,
-	)
-	var i GetConfirmedStarboardPostRow
-	err := row.Scan(&i.Upvotes, &i.Downvotes)
 	return i, err
 }
 
@@ -380,82 +362,38 @@ func (q *Queries) InsertStarboardEntryClaim(ctx context.Context, arg InsertStarb
 	return i, err
 }
 
-const listStarboardEntriesByAuthor = `-- name: ListStarboardEntriesByAuthor :many
-SELECT e.guild_id, e.message_id, e.channel_id, e.author_id, e.upvotes, e.downvotes, e.board_channel_id, e.post_channel_id, e.post_message_id, e.count_message_id, e.state, e.claim_token, e.claimed_at, e.original_deleted, e.first_posted_at, e.created_at, e.updated_at,
-    COALESCE(f.locked, false)::boolean AS locked,
-    COALESCE(f.frozen, false)::boolean AS frozen,
-    COALESCE(f.trashed, false)::boolean AS trashed,
-    COALESCE(f.forced, false)::boolean AS forced
-FROM starboard_entries e
-LEFT JOIN starboard_message_flags f ON f.guild_id = e.guild_id AND f.message_id = e.message_id
-WHERE e.author_id = $1
-ORDER BY e.guild_id, e.message_id
+const lockConfirmedStarboardPost = `-- name: LockConfirmedStarboardPost :one
+SELECT upvotes, downvotes FROM starboard_entries
+WHERE guild_id = $1 AND message_id = $2 AND state = 'posted'
+    AND post_channel_id = $3::bigint AND post_message_id = $4::bigint
+    AND count_message_id IS NOT DISTINCT FROM $5::bigint
+FOR UPDATE
 `
 
-type ListStarboardEntriesByAuthorRow struct {
-	GuildID         int64
-	MessageID       int64
-	ChannelID       int64
-	AuthorID        int64
-	Upvotes         int32
-	Downvotes       int32
-	BoardChannelID  *int64
-	PostChannelID   *int64
-	PostMessageID   *int64
-	CountMessageID  *int64
-	State           StarboardEntryState
-	ClaimToken      *int64
-	ClaimedAt       *time.Time
-	OriginalDeleted bool
-	FirstPostedAt   *time.Time
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	Locked          bool
-	Frozen          bool
-	Trashed         bool
-	Forced          bool
+type LockConfirmedStarboardPostParams struct {
+	GuildID        int64
+	MessageID      int64
+	PostChannelID  int64
+	PostMessageID  int64
+	CountMessageID *int64
 }
 
-func (q *Queries) ListStarboardEntriesByAuthor(ctx context.Context, authorID int64) ([]ListStarboardEntriesByAuthorRow, error) {
-	rows, err := q.db.Query(ctx, listStarboardEntriesByAuthor, authorID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListStarboardEntriesByAuthorRow
-	for rows.Next() {
-		var i ListStarboardEntriesByAuthorRow
-		if err := rows.Scan(
-			&i.GuildID,
-			&i.MessageID,
-			&i.ChannelID,
-			&i.AuthorID,
-			&i.Upvotes,
-			&i.Downvotes,
-			&i.BoardChannelID,
-			&i.PostChannelID,
-			&i.PostMessageID,
-			&i.CountMessageID,
-			&i.State,
-			&i.ClaimToken,
-			&i.ClaimedAt,
-			&i.OriginalDeleted,
-			&i.FirstPostedAt,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.Locked,
-			&i.Frozen,
-			&i.Trashed,
-			&i.Forced,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+type LockConfirmedStarboardPostRow struct {
+	Upvotes   int32
+	Downvotes int32
+}
+
+func (q *Queries) LockConfirmedStarboardPost(ctx context.Context, arg LockConfirmedStarboardPostParams) (LockConfirmedStarboardPostRow, error) {
+	row := q.db.QueryRow(ctx, lockConfirmedStarboardPost,
+		arg.GuildID,
+		arg.MessageID,
+		arg.PostChannelID,
+		arg.PostMessageID,
+		arg.CountMessageID,
+	)
+	var i LockConfirmedStarboardPostRow
+	err := row.Scan(&i.Upvotes, &i.Downvotes)
+	return i, err
 }
 
 const lockStarboardEntry = `-- name: LockStarboardEntry :one
@@ -533,6 +471,64 @@ type MarkStarboardEntryOriginalDeletedParams struct {
 
 func (q *Queries) MarkStarboardEntryOriginalDeleted(ctx context.Context, arg MarkStarboardEntryOriginalDeletedParams) error {
 	_, err := q.db.Exec(ctx, markStarboardEntryOriginalDeleted, arg.Now, arg.GuildID, arg.MessageID)
+	return err
+}
+
+const queueStarboardPostDeletion = `-- name: QueueStarboardPostDeletion :exec
+INSERT INTO starboard_post_deletions (guild_id, channel_id, message_id, created_at, handed_out_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (guild_id, message_id) DO NOTHING
+`
+
+type QueueStarboardPostDeletionParams struct {
+	GuildID     int64
+	ChannelID   int64
+	MessageID   int64
+	Now         time.Time
+	HandedOutAt *time.Time
+}
+
+func (q *Queries) QueueStarboardPostDeletion(ctx context.Context, arg QueueStarboardPostDeletionParams) error {
+	_, err := q.db.Exec(ctx, queueStarboardPostDeletion,
+		arg.GuildID,
+		arg.ChannelID,
+		arg.MessageID,
+		arg.Now,
+		arg.HandedOutAt,
+	)
+	return err
+}
+
+const queueUnrecordedStarboardPostDeletions = `-- name: QueueUnrecordedStarboardPostDeletions :exec
+INSERT INTO starboard_post_deletions (guild_id, channel_id, message_id, created_at, handed_out_at)
+SELECT $1::bigint, $2::bigint, m.id, $3::timestamptz, $3::timestamptz
+FROM unnest($4::bigint[]) AS m(id)
+WHERE EXISTS (
+    SELECT 1 FROM guilds g WHERE g.bot = $5 AND g.guild_id = $1::bigint
+)
+AND NOT EXISTS (
+    SELECT 1 FROM starboard_entries e
+    WHERE e.guild_id = $1::bigint AND (e.post_message_id = m.id OR e.count_message_id = m.id)
+)
+ON CONFLICT (guild_id, message_id) DO NOTHING
+`
+
+type QueueUnrecordedStarboardPostDeletionsParams struct {
+	GuildID    int64
+	ChannelID  int64
+	Now        time.Time
+	MessageIds []int64
+	Bot        string
+}
+
+func (q *Queries) QueueUnrecordedStarboardPostDeletions(ctx context.Context, arg QueueUnrecordedStarboardPostDeletionsParams) error {
+	_, err := q.db.Exec(ctx, queueUnrecordedStarboardPostDeletions,
+		arg.GuildID,
+		arg.ChannelID,
+		arg.Now,
+		arg.MessageIds,
+		arg.Bot,
+	)
 	return err
 }
 
@@ -614,6 +610,72 @@ func (q *Queries) TakeStarboardEntry(ctx context.Context, arg TakeStarboardEntry
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const takeStarboardPostDeletions = `-- name: TakeStarboardPostDeletions :many
+WITH due AS MATERIALIZED (
+    SELECT d.guild_id, d.message_id FROM starboard_post_deletions d
+    WHERE (d.handed_out_at IS NULL OR d.handed_out_at <= $1::timestamptz)
+        AND (d.guild_id >> 22) % $2::bigint = ANY($3::bigint[])
+        AND EXISTS (
+            SELECT 1 FROM guilds g
+            WHERE g.bot = $4 AND g.guild_id = d.guild_id AND g.left_at IS NULL
+        )
+        AND NOT EXISTS (
+            SELECT 1 FROM starboard_entries e
+            WHERE e.guild_id = d.guild_id AND (e.post_message_id = d.message_id OR e.count_message_id = d.message_id)
+        )
+    ORDER BY d.created_at, d.message_id
+    LIMIT $5::int
+    FOR UPDATE OF d SKIP LOCKED
+), taken AS (
+    UPDATE starboard_post_deletions p SET handed_out_at = $6::timestamptz
+    FROM due WHERE p.guild_id = due.guild_id AND p.message_id = due.message_id
+    RETURNING p.guild_id, p.channel_id, p.message_id, p.created_at
+)
+SELECT guild_id, channel_id, message_id FROM taken ORDER BY created_at, message_id
+`
+
+type TakeStarboardPostDeletionsParams struct {
+	Cutoff     time.Time
+	ShardCount int64
+	ShardIds   []int64
+	Bot        string
+	Max        int32
+	Now        time.Time
+}
+
+type TakeStarboardPostDeletionsRow struct {
+	GuildID   int64
+	ChannelID int64
+	MessageID int64
+}
+
+func (q *Queries) TakeStarboardPostDeletions(ctx context.Context, arg TakeStarboardPostDeletionsParams) ([]TakeStarboardPostDeletionsRow, error) {
+	rows, err := q.db.Query(ctx, takeStarboardPostDeletions,
+		arg.Cutoff,
+		arg.ShardCount,
+		arg.ShardIds,
+		arg.Bot,
+		arg.Max,
+		arg.Now,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TakeStarboardPostDeletionsRow
+	for rows.Next() {
+		var i TakeStarboardPostDeletionsRow
+		if err := rows.Scan(&i.GuildID, &i.ChannelID, &i.MessageID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const turnStaleStarboardClaimsOff = `-- name: TurnStaleStarboardClaimsOff :execrows

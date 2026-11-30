@@ -24,5 +24,17 @@ func (s *Service) GetEntry(ctx context.Context, req *starboardv1.GetEntryRequest
 	if err != nil {
 		return nil, server.Internal("get entry", err)
 	}
-	return &starboardv1.GetEntryResponse{Entry: entryOfJoinedRow(sqlc.ListStarboardEntriesByAuthorRow(row))}, nil
+	return &starboardv1.GetEntryResponse{Entry: entryOfJoinedRow(row)}, nil
+}
+
+func entryOfJoinedRow(r sqlc.GetStarboardEntryRow) *starboardv1.Entry {
+	return entryOf(
+		sqlc.StarboardEntry{
+			GuildID: r.GuildID, MessageID: r.MessageID, ChannelID: r.ChannelID, AuthorID: r.AuthorID,
+			Upvotes: r.Upvotes, Downvotes: r.Downvotes, BoardChannelID: r.BoardChannelID,
+			PostChannelID: r.PostChannelID, PostMessageID: r.PostMessageID, CountMessageID: r.CountMessageID,
+			State: r.State, OriginalDeleted: r.OriginalDeleted,
+		},
+		sqlc.StarboardMessageFlag{Locked: r.Locked, Frozen: r.Frozen, Trashed: r.Trashed, Forced: r.Forced},
+	)
 }

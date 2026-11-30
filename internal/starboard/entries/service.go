@@ -64,18 +64,6 @@ func entryOf(r sqlc.StarboardEntry, flags sqlc.StarboardMessageFlag) *starboardv
 	return e
 }
 
-func entryOfJoinedRow(r sqlc.ListStarboardEntriesByAuthorRow) *starboardv1.Entry {
-	return entryOf(
-		sqlc.StarboardEntry{
-			GuildID: r.GuildID, MessageID: r.MessageID, ChannelID: r.ChannelID, AuthorID: r.AuthorID,
-			Upvotes: r.Upvotes, Downvotes: r.Downvotes, BoardChannelID: r.BoardChannelID,
-			PostChannelID: r.PostChannelID, PostMessageID: r.PostMessageID, CountMessageID: r.CountMessageID,
-			State: r.State, OriginalDeleted: r.OriginalDeleted,
-		},
-		sqlc.StarboardMessageFlag{Locked: r.Locked, Frozen: r.Frozen, Trashed: r.Trashed, Forced: r.Forced},
-	)
-}
-
 func lockFlags(ctx context.Context, q *sqlc.Queries, guildID, messageID int64) (sqlc.StarboardMessageFlag, error) {
 	flags, err := q.LockStarboardMessageFlags(ctx, sqlc.LockStarboardMessageFlagsParams{GuildID: guildID, MessageID: messageID})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -90,6 +78,24 @@ func lockEntry(ctx context.Context, q *sqlc.Queries, guildID, messageID int64) (
 		return sqlc.StarboardEntry{}, false, nil
 	}
 	return entry, err == nil, err
+}
+
+func queuePostDeletion(ctx context.Context, q *sqlc.Queries, guildID int64, post *starboardv1.Post, now time.Time) error {
+	if post == nil {
+		return nil
+	}
+	for _, id := range []uint64{post.MessageId, post.CountMessageId} {
+		if id == 0 {
+			continue
+		}
+		err := q.QueueStarboardPostDeletion(ctx, sqlc.QueueStarboardPostDeletionParams{
+			GuildID: guildID, ChannelID: int64(post.ChannelId), MessageID: int64(id), Now: now, HandedOutAt: &now,
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func newClaimToken() (int64, error) {

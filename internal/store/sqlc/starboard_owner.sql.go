@@ -7,6 +7,7 @@ package sqlc
 
 import (
 	"context"
+	"time"
 )
 
 const countStarboardEntriesByAuthor = `-- name: CountStarboardEntriesByAuthor :one
@@ -26,15 +27,17 @@ SELECT
     (SELECT count(*) FROM starboard_emojis m WHERE m.guild_id = $1)::bigint AS emojis,
     (SELECT count(*) FROM starboard_tiers t WHERE t.guild_id = $1)::bigint AS tiers,
     (SELECT count(*) FROM starboard_entries e WHERE e.guild_id = $1)::bigint AS entries,
-    (SELECT count(*) FROM starboard_message_flags f WHERE f.guild_id = $1)::bigint AS flags
+    (SELECT count(*) FROM starboard_message_flags f WHERE f.guild_id = $1)::bigint AS flags,
+    (SELECT count(*) FROM starboard_post_deletions d WHERE d.guild_id = $1)::bigint AS deletions
 `
 
 type CountStarboardGuildRow struct {
-	Settings int64
-	Emojis   int64
-	Tiers    int64
-	Entries  int64
-	Flags    int64
+	Settings  int64
+	Emojis    int64
+	Tiers     int64
+	Entries   int64
+	Flags     int64
+	Deletions int64
 }
 
 func (q *Queries) CountStarboardGuild(ctx context.Context, guildID int64) (CountStarboardGuildRow, error) {
@@ -46,20 +49,35 @@ func (q *Queries) CountStarboardGuild(ctx context.Context, guildID int64) (Count
 		&i.Tiers,
 		&i.Entries,
 		&i.Flags,
+		&i.Deletions,
 	)
 	return i, err
 }
 
-const deleteStarboardEntriesByAuthor = `-- name: DeleteStarboardEntriesByAuthor :execrows
-DELETE FROM starboard_entries WHERE author_id = $1
+const deleteStarboardEntriesByAuthor = `-- name: DeleteStarboardEntriesByAuthor :one
+WITH deleted AS (
+    DELETE FROM starboard_entries WHERE author_id = $1
+    RETURNING guild_id, post_channel_id, post_message_id, count_message_id
+), queued AS (
+    INSERT INTO starboard_post_deletions (guild_id, channel_id, message_id, created_at)
+    SELECT d.guild_id, d.post_channel_id, m.id, $2::timestamptz
+    FROM deleted d, unnest(ARRAY[d.post_message_id, d.count_message_id]) AS m(id)
+    WHERE d.post_channel_id IS NOT NULL AND m.id IS NOT NULL
+    ON CONFLICT (guild_id, message_id) DO NOTHING
+)
+SELECT count(*) FROM deleted
 `
 
-func (q *Queries) DeleteStarboardEntriesByAuthor(ctx context.Context, authorID int64) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteStarboardEntriesByAuthor, authorID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+type DeleteStarboardEntriesByAuthorParams struct {
+	AuthorID int64
+	Now      time.Time
+}
+
+func (q *Queries) DeleteStarboardEntriesByAuthor(ctx context.Context, arg DeleteStarboardEntriesByAuthorParams) (int64, error) {
+	row := q.db.QueryRow(ctx, deleteStarboardEntriesByAuthor, arg.AuthorID, arg.Now)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const deleteStarboardGuildEmojis = `-- name: DeleteStarboardGuildEmojis :execrows
@@ -98,6 +116,28 @@ func (q *Queries) DeleteStarboardGuildMessageFlags(ctx context.Context, guildID 
 	return result.RowsAffected(), nil
 }
 
+const deleteStarboardGuildPostDeletions = `-- name: DeleteStarboardGuildPostDeletions :execrows
+DELETE FROM starboard_post_deletions d
+WHERE d.guild_id = $1
+    AND NOT EXISTS (
+        SELECT 1 FROM guilds g
+        WHERE g.bot = $2 AND g.guild_id = d.guild_id AND g.left_at IS NULL
+    )
+`
+
+type DeleteStarboardGuildPostDeletionsParams struct {
+	GuildID int64
+	Bot     string
+}
+
+func (q *Queries) DeleteStarboardGuildPostDeletions(ctx context.Context, arg DeleteStarboardGuildPostDeletionsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteStarboardGuildPostDeletions, arg.GuildID, arg.Bot)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteStarboardGuildSettings = `-- name: DeleteStarboardGuildSettings :execrows
 DELETE FROM starboard_settings WHERE guild_id = $1
 `
@@ -120,4 +160,82 @@ func (q *Queries) DeleteStarboardGuildTiers(ctx context.Context, guildID int64) 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const listStarboardEntriesByAuthor = `-- name: ListStarboardEntriesByAuthor :many
+SELECT e.guild_id, e.message_id, e.channel_id, e.author_id, e.upvotes, e.downvotes, e.board_channel_id, e.post_channel_id, e.post_message_id, e.count_message_id, e.state, e.claim_token, e.claimed_at, e.original_deleted, e.first_posted_at, e.created_at, e.updated_at,
+    COALESCE(f.locked, false)::boolean AS locked,
+    COALESCE(f.frozen, false)::boolean AS frozen,
+    COALESCE(f.trashed, false)::boolean AS trashed,
+    COALESCE(f.forced, false)::boolean AS forced
+FROM starboard_entries e
+LEFT JOIN starboard_message_flags f ON f.guild_id = e.guild_id AND f.message_id = e.message_id
+WHERE e.author_id = $1
+ORDER BY e.guild_id, e.message_id
+`
+
+type ListStarboardEntriesByAuthorRow struct {
+	GuildID         int64
+	MessageID       int64
+	ChannelID       int64
+	AuthorID        int64
+	Upvotes         int32
+	Downvotes       int32
+	BoardChannelID  *int64
+	PostChannelID   *int64
+	PostMessageID   *int64
+	CountMessageID  *int64
+	State           StarboardEntryState
+	ClaimToken      *int64
+	ClaimedAt       *time.Time
+	OriginalDeleted bool
+	FirstPostedAt   *time.Time
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	Locked          bool
+	Frozen          bool
+	Trashed         bool
+	Forced          bool
+}
+
+func (q *Queries) ListStarboardEntriesByAuthor(ctx context.Context, authorID int64) ([]ListStarboardEntriesByAuthorRow, error) {
+	rows, err := q.db.Query(ctx, listStarboardEntriesByAuthor, authorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListStarboardEntriesByAuthorRow
+	for rows.Next() {
+		var i ListStarboardEntriesByAuthorRow
+		if err := rows.Scan(
+			&i.GuildID,
+			&i.MessageID,
+			&i.ChannelID,
+			&i.AuthorID,
+			&i.Upvotes,
+			&i.Downvotes,
+			&i.BoardChannelID,
+			&i.PostChannelID,
+			&i.PostMessageID,
+			&i.CountMessageID,
+			&i.State,
+			&i.ClaimToken,
+			&i.ClaimedAt,
+			&i.OriginalDeleted,
+			&i.FirstPostedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Locked,
+			&i.Frozen,
+			&i.Trashed,
+			&i.Forced,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
