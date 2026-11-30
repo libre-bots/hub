@@ -2634,7 +2634,7 @@ func (x *TakePostsToDeleteRequest) GetShards() *v1.ShardSet {
 
 type TakePostsToDeleteResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// At most 100 messages, oldest first.
+	// At most 100 messages, oldest first; empty when none is due.
 	Posts         []*PostToDelete `protobuf:"bytes,1,rep,name=posts,proto3" json:"posts,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

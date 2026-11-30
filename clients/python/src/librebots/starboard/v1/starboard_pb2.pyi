@@ -1241,7 +1241,7 @@ class TakePostsToDeleteResponse(_message.Message):
     POSTS_FIELD_NUMBER: _builtins.int
     @_builtins.property
     def posts(self) -> _containers.RepeatedCompositeFieldContainer[Global___PostToDelete]:
-        """At most 100 messages, oldest first."""
+        """At most 100 messages, oldest first; empty when none is due."""
 
     def __init__(
         self,

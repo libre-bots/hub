@@ -430,7 +430,7 @@ message TakePostsToDeleteRequest {
   librebots.hub.v1.ShardSet shards = 1;
 }
 message TakePostsToDeleteResponse {
-  // At most 100 messages, oldest first.
+  // At most 100 messages, oldest first; empty when none is due.
   repeated PostToDelete posts = 1;
 }
 
