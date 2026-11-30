@@ -2,6 +2,7 @@ package stats
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -37,7 +38,7 @@ func ComputeFigures(
 	q := sqlc.New(db)
 	rows, err := q.FiguresPerBot(ctx, bots)
 	if err != nil {
-		return nil, Figures{}, err
+		return nil, Figures{}, fmt.Errorf("query per-bot figures: %w", err)
 	}
 	perBot = make(map[string]Figures, len(bots))
 	for _, b := range bots {
@@ -48,7 +49,7 @@ func ComputeFigures(
 	}
 	t, err := q.FiguresTotal(ctx, bots)
 	if err != nil {
-		return nil, Figures{}, err
+		return nil, Figures{}, fmt.Errorf("query total figures: %w", err)
 	}
 	return perBot, Figures{Guilds: t.Guilds, Members: t.Members}, nil
 }
