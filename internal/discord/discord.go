@@ -1,6 +1,7 @@
 package discord
 
 import (
+	"math"
 	"regexp"
 
 	"google.golang.org/grpc/codes"
@@ -45,7 +46,7 @@ func ValidateShards(s *hubv1.ShardSet) error {
 
 // ValidateID accepts ids that fit a BIGINT and are not 0.
 func ValidateID(id uint64) error {
-	if id == 0 || id >= 1<<63 {
+	if id == 0 || id > math.MaxInt64 {
 		return reason.Error(codes.InvalidArgument, hubv1.Reason_REASON_INVALID_ID, "invalid id")
 	}
 	return nil

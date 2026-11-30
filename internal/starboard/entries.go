@@ -245,7 +245,7 @@ func (s *Service) ConfirmPost(ctx context.Context, req *starboardv1.ConfirmPostR
 		v := int64(id)
 		countMessage = &v
 	}
-	if req.ClaimToken == 0 || req.ClaimToken >= 1<<63 {
+	if req.ClaimToken == 0 || req.ClaimToken > math.MaxInt64 {
 		return &starboardv1.ConfirmPostResponse{}, nil
 	}
 
