@@ -67,8 +67,8 @@ bot calls GuildJoined on its client
 ```
 
 `logging.go` logs only calls that failed with an internal or unknown error, or ran out of time. Successful calls and
-other errors log nothing. The hub finds the Go method by its name: a method whose name or signature does not match the
-generated interface still compiles, and the call then answers "unimplemented".
+other errors log nothing. The hub finds the Go method by its name: a method with a misspelled name still compiles, and
+the call then answers "unimplemented"; a method with the right name but other parameters or results does not compile.
 
 **The folders.**
 
