@@ -16,14 +16,6 @@ import (
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/keepalive"
 	"google.golang.org/grpc/reflection"
-
-	hubv1 "github.com/libre-bots/hub/gen/librebots/hub/v1"
-	"github.com/libre-bots/hub/internal/auth"
-	"github.com/libre-bots/hub/internal/guilds"
-	"github.com/libre-bots/hub/internal/info"
-	"github.com/libre-bots/hub/internal/notify"
-	"github.com/libre-bots/hub/internal/privacy"
-	"github.com/libre-bots/hub/internal/stats"
 )
 
 type Options struct {
@@ -32,16 +24,16 @@ type Options struct {
 	Reflection bool
 	TLS        credentials.TransportCredentials // nil: plaintext
 	Now        func() time.Time
-	Notifier   notify.Notifier // nil: in-process
-	Logger     *slog.Logger    // nil: discard
-	Version    string          // empty: "dev"
+	Notifier   Notifier     // nil: in-process
+	Logger     *slog.Logger // nil: discard
+	Version    string       // empty: "dev"
 }
 
 type Server struct {
 	opts   Options
 	grpc   *grpc.Server
-	access *auth.Access
-	owners *privacy.Owners
+	access *access
+	owners *Owners
 	health *health.Server
 	done   chan struct{}
 	once   sync.Once
@@ -59,10 +51,16 @@ func KeepaliveParams() (keepalive.ServerParameters, keepalive.EnforcementPolicy)
 }
 
 func New(o Options) *Server {
-	access := auth.NewAccess()
-	tokens := auth.NewTokens(o.Bots)
+	acc := newAccess()
+	ts := newTokens(o.Bots)
 	if o.Now == nil {
 		panic("server: Options.Now is required")
+	}
+	if o.Notifier == nil {
+		o.Notifier = NewLocalNotifier(256)
+	}
+	if o.Version == "" {
+		o.Version = "dev"
 	}
 	logger := o.Logger
 	if logger == nil {
@@ -70,8 +68,8 @@ func New(o Options) *Server {
 	}
 	kp, ep := KeepaliveParams()
 	grpcOpts := []grpc.ServerOption{
-		grpc.ChainUnaryInterceptor(auth.UnaryInterceptor(tokens, access), recoveryUnary(logger), loggingUnary(logger)),
-		grpc.ChainStreamInterceptor(auth.StreamInterceptor(tokens, access), recoveryStream(logger), loggingStream(logger)),
+		grpc.ChainUnaryInterceptor(authUnary(ts, acc), recoveryUnary(logger), loggingUnary(logger)),
+		grpc.ChainStreamInterceptor(authStream(ts, acc), recoveryStream(logger), loggingStream(logger)),
 		grpc.KeepaliveParams(kp),
 		grpc.KeepaliveEnforcementPolicy(ep),
 	}
@@ -81,35 +79,43 @@ func New(o Options) *Server {
 	s := &Server{
 		opts:   o,
 		grpc:   grpc.NewServer(grpcOpts...),
-		access: access,
-		owners: privacy.NewOwners(),
+		access: acc,
+		owners: newOwners(),
 		health: health.NewServer(),
 		done:   make(chan struct{}),
 	}
 	healthpb.RegisterHealthServer(s.grpc, s.health)
-	n := o.Notifier
-	if n == nil {
-		n = notify.NewLocal(256)
-	}
-	hubv1.RegisterGuildServiceServer(s.grpc, guilds.NewService(o.Pool, n, o.Now, s.Done()))
-	hubv1.RegisterPrivacyServiceServer(s.grpc, privacy.NewService(o.Pool, s.owners, o.Now))
-	hubv1.RegisterStatsServiceServer(s.grpc, stats.NewService(o.Pool, slices.Sorted(maps.Keys(o.Bots)), o.Now))
-	hubv1.RegisterInfoServiceServer(s.grpc, info.NewService(o.Version))
-	access.Open(healthpb.Health_ServiceDesc.ServiceName)
+	acc.open(healthpb.Health_ServiceDesc.ServiceName)
 	if o.Reflection {
 		reflection.Register(s.grpc)
-		access.Open("grpc.reflection.v1.ServerReflection", "grpc.reflection.v1alpha.ServerReflection")
+		acc.open("grpc.reflection.v1.ServerReflection", "grpc.reflection.v1alpha.ServerReflection")
 	}
 	return s
 }
 
 // RegisterBot registers a bot's own services together with its DataOwner. Call it before Serve.
-func (s *Server) RegisterBot(name string, owner privacy.DataOwner, register func(grpc.ServiceRegistrar)) {
+func (s *Server) RegisterBot(name string, owner DataOwner, register func(grpc.ServiceRegistrar)) {
 	s.owners.Set(name, owner)
 	register(&botRegistrar{server: s.grpc, access: s.access, bot: name})
 }
 
-func (s *Server) Owners() *privacy.Owners { return s.owners }
+// RegisterService registers a service that every bot with a valid token may call. Call it before Serve.
+func (s *Server) RegisterService(desc *grpc.ServiceDesc, impl any) {
+	s.grpc.RegisterService(desc, impl)
+}
+
+func (s *Server) Owners() *Owners { return s.owners }
+
+func (s *Server) Pool() *pgxpool.Pool { return s.opts.Pool }
+
+func (s *Server) Notifier() Notifier { return s.opts.Notifier }
+
+func (s *Server) Now() time.Time { return s.opts.Now() }
+
+// Bots returns the configured bot names, sorted.
+func (s *Server) Bots() []string { return slices.Sorted(maps.Keys(s.opts.Bots)) }
+
+func (s *Server) Version() string { return s.opts.Version }
 
 // Serve marks the server healthy and blocks until it stops.
 func (s *Server) Serve(lis net.Listener) error {
@@ -139,11 +145,11 @@ func (s *Server) Shutdown(ctx context.Context) {
 
 type botRegistrar struct {
 	server *grpc.Server
-	access *auth.Access
+	access *access
 	bot    string
 }
 
 func (r *botRegistrar) RegisterService(desc *grpc.ServiceDesc, impl any) {
-	r.access.Own(desc.ServiceName, r.bot)
+	r.access.own(desc.ServiceName, r.bot)
 	r.server.RegisterService(desc, impl)
 }

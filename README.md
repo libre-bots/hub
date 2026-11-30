@@ -44,6 +44,54 @@ docker run --rm ghcr.io/libre-bots/hub token
 prints a new token and its SHA-256 hash. Put the hash into `HUB_BOT_TOKENS` as `name=hash`. Give the token to the
 bot; it sends the token with every call. The hub only stores the hash.
 
+## How the code works
+
+**Protobuf and gRPC.** A `.proto` file declares services, which are groups of calls, and messages, which say what a
+call takes and returns. `make generate` turns them into Go code for the hub and Python code for the bots. gRPC carries
+a call over the network: a bot calls a method on a generated client, and the hub runs the Go method of the same name.
+
+**Generated code.** Never edit `gen/`, `clients/python/src/librebots/*/v1/` or `internal/store/sqlc/` by hand. Change
+the `.proto` file or the SQL query and run `make generate`.
+
+**The path of one call.** Take `GuildJoined`, which a bot makes when it joins a guild:
+
+```
+proto/librebots/hub/v1/guilds.proto   declares GuildJoined in GuildService
+bot calls GuildJoined on its client
+  -> internal/server/auth.go       checks the token and finds the bot
+  -> internal/server/recovery.go   turns a panic into an error for the bot
+  -> internal/server/logging.go    logs the call if it failed
+  -> internal/hub/guild_joined.go  the code of the call
+  -> internal/store/queries/guilds.sql, through internal/store/sqlc   the query that saves the guild
+  -> the answer goes back to the bot
+```
+
+`logging.go` logs only calls that failed with an internal or unknown error, or ran out of time. Successful calls and
+other errors log nothing. The hub finds the Go method by its name: a method whose name or signature does not match the
+generated interface still compiles, and the call then answers "unimplemented".
+
+**The folders.**
+
+- `cmd/hub`: the binary, with its subcommands and the configuration; it also schedules the hourly jobs
+- `internal/server`: the gRPC server and what surrounds every call: authentication, logging, errors. It also holds the
+  checks of Discord ids, shards and locales, the change events for the watch streams and the bots' data owners
+- `internal/hub`: the code of each call, one file per call, and the hourly jobs (`remove_left_guilds.go`,
+  `write_daily_figures.go`)
+- `internal/store`: the database access, its queries and the generated code for them
+- `internal/testkit`: helpers for the tests
+- `migrations`: the database schema
+- `proto`: the `.proto` files
+
+**Adding a call.**
+
+1. Declare the call inside an existing service in its `.proto` file.
+2. If it needs a new query, add it to `internal/store/queries/<table>.sql`.
+3. Run `make generate`.
+4. Add `internal/hub/<call>.go`, named after the call in snake case, and `internal/hub/<call>_test.go`.
+
+A call in an existing service needs no registration. A new service needs a struct in `internal/hub/hub.go` and one line
+in `hub.Register`. `cmd/hub/serve.go` calls `hub.Register`, so it is the one place where every service is registered.
+
 ## Development
 
 You need [mise](https://mise.jdx.dev) and Docker.

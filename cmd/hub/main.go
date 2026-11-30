@@ -8,7 +8,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/libre-bots/hub/internal/auth"
+	"github.com/libre-bots/hub/internal/server"
 )
 
 var version = "dev"
@@ -53,10 +53,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 }
 
 func printToken(stdout io.Writer) error {
-	token, err := auth.NewToken()
+	token, err := server.NewToken()
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "token: %s\nsha256: %s\n", token, auth.HashToken(token))
+	fmt.Fprintf(stdout, "token: %s\nsha256: %s\n", token, server.HashToken(token))
 	return nil
 }

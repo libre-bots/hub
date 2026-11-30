@@ -17,7 +17,6 @@ import (
 	"google.golang.org/grpc/reflection/grpc_reflection_v1"
 	"google.golang.org/grpc/status"
 
-	"github.com/libre-bots/hub/internal/auth"
 	"github.com/libre-bots/hub/internal/server"
 	"github.com/libre-bots/hub/internal/testkit"
 )
@@ -28,7 +27,7 @@ type testService struct {
 }
 
 func (s *testService) EmptyCall(ctx context.Context, _ *grpc_testing.Empty) (*grpc_testing.Empty, error) {
-	if err := grpc.SetHeader(ctx, metadata.Pairs("bot", auth.MustClient(ctx).Bot)); err != nil {
+	if err := grpc.SetHeader(ctx, metadata.Pairs("bot", server.MustClient(ctx).Bot)); err != nil {
 		return nil, err
 	}
 	return &grpc_testing.Empty{}, nil
@@ -36,7 +35,7 @@ func (s *testService) EmptyCall(ctx context.Context, _ *grpc_testing.Empty) (*gr
 
 func (s *testService) StreamingOutputCall(_ *grpc_testing.StreamingOutputCallRequest,
 	stream grpc.ServerStreamingServer[grpc_testing.StreamingOutputCallResponse]) error {
-	if err := stream.SendHeader(metadata.Pairs("bot", auth.MustClient(stream.Context()).Bot)); err != nil {
+	if err := stream.SendHeader(metadata.Pairs("bot", server.MustClient(stream.Context()).Bot)); err != nil {
 		return err
 	}
 	<-s.done

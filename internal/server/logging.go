@@ -10,8 +10,6 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
-
-	"github.com/libre-bots/hub/internal/auth"
 )
 
 // ShardsMetadataKey names the call metadata whose value only labels log records.
@@ -42,7 +40,7 @@ func logFailure(ctx context.Context, l *slog.Logger, method string, err error) {
 		return
 	}
 	attrs := []any{"method", method}
-	if c, ok := auth.ClientFrom(ctx); ok {
+	if c, ok := ClientFrom(ctx); ok {
 		attrs = append(attrs, "bot", c.Bot)
 	}
 	if v, ok := shardsFrom(ctx); ok {

@@ -8,13 +8,11 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-
-	"github.com/libre-bots/hub/internal/auth"
 )
 
 func logPanic(ctx context.Context, l *slog.Logger, method string, value any) error {
 	attrs := []any{"method", method}
-	if c, ok := auth.ClientFrom(ctx); ok {
+	if c, ok := ClientFrom(ctx); ok {
 		attrs = append(attrs, "bot", c.Bot)
 	}
 	if v, ok := shardsFrom(ctx); ok {

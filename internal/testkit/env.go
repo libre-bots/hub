@@ -13,9 +13,7 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/test/bufconn"
 
-	"github.com/libre-bots/hub/internal/auth"
-	"github.com/libre-bots/hub/internal/notify"
-	"github.com/libre-bots/hub/internal/privacy"
+	"github.com/libre-bots/hub/internal/hub"
 	"github.com/libre-bots/hub/internal/server"
 )
 
@@ -30,7 +28,7 @@ type Env struct {
 
 type config struct {
 	reflection bool
-	notifier   notify.Notifier
+	notifier   server.Notifier
 	logger     *slog.Logger
 	version    string
 	bots       []func(*server.Server)
@@ -39,7 +37,7 @@ type config struct {
 type Option func(*config)
 
 // WithBot registers a bot's service together with its DataOwner.
-func WithBot(name string, owner privacy.DataOwner, register func(grpc.ServiceRegistrar)) Option {
+func WithBot(name string, owner server.DataOwner, register func(grpc.ServiceRegistrar)) Option {
 	return func(c *config) {
 		c.bots = append(c.bots, func(s *server.Server) { s.RegisterBot(name, owner, register) })
 	}
@@ -49,7 +47,7 @@ func WithReflection() Option {
 	return func(c *config) { c.reflection = true }
 }
 
-func WithNotifier(n notify.Notifier) Option {
+func WithNotifier(n server.Notifier) Option {
 	return func(c *config) { c.notifier = n }
 }
 
@@ -73,8 +71,8 @@ func New(t *testing.T, opts ...Option) *Env {
 	srv := server.New(server.Options{
 		Pool: pool,
 		Bots: map[string]string{
-			"alpha": auth.HashToken("alpha-token"),
-			"beta":  auth.HashToken("beta-token"),
+			"alpha": server.HashToken("alpha-token"),
+			"beta":  server.HashToken("beta-token"),
 		},
 		Reflection: cfg.reflection,
 		Now:        clock.Now,
@@ -82,6 +80,7 @@ func New(t *testing.T, opts ...Option) *Env {
 		Logger:     cfg.logger,
 		Version:    cfg.version,
 	})
+	hub.Register(srv)
 	for _, register := range cfg.bots {
 		register(srv)
 	}

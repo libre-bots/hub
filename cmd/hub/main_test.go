@@ -35,7 +35,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	hubv1 "github.com/libre-bots/hub/gen/librebots/hub/v1"
-	"github.com/libre-bots/hub/internal/auth"
+	"github.com/libre-bots/hub/internal/server"
 	"github.com/libre-bots/hub/internal/testkit"
 )
 
@@ -114,7 +114,7 @@ func dial(t *testing.T, addr string, creds credentials.TransportCredentials) *gr
 }
 
 func TestServeAnswersAuthenticatedCalls(t *testing.T) {
-	r := startHub(t, map[string]string{"HUB_BOT_TOKENS": "example=" + auth.HashToken("dev-token")})
+	r := startHub(t, map[string]string{"HUB_BOT_TOKENS": "example=" + server.HashToken("dev-token")})
 	conn := dial(t, r.addr, insecure.NewCredentials())
 	client := hubv1.NewStatsServiceClient(conn)
 
@@ -133,7 +133,7 @@ func TestServeAnswersAuthenticatedCalls(t *testing.T) {
 }
 
 func TestServeStopsWhenContextEnds(t *testing.T) {
-	r := startHub(t, map[string]string{"HUB_BOT_TOKENS": "example=" + auth.HashToken("dev-token")})
+	r := startHub(t, map[string]string{"HUB_BOT_TOKENS": "example=" + server.HashToken("dev-token")})
 	client := hubv1.NewGuildServiceClient(dial(t, r.addr, insecure.NewCredentials()))
 
 	ctx := metadata.AppendToOutgoingContext(t.Context(), "authorization", "Bearer dev-token")
@@ -178,7 +178,7 @@ func TestTokenPrintsTokenAndHash(t *testing.T) {
 	require.True(t, ok)
 	hash, ok := strings.CutPrefix(lines[1], "sha256: ")
 	require.True(t, ok)
-	assert.Equal(t, auth.HashToken(token), hash)
+	assert.Equal(t, server.HashToken(token), hash)
 	assert.Empty(t, stderr.String())
 }
 
@@ -353,8 +353,8 @@ func logEntries(t *testing.T, buf *bytes.Buffer) []map[string]any {
 }
 
 func TestServeLogsVersionAndBotsAtStart(t *testing.T) {
-	hash := auth.HashToken("dev-token")
-	r := startHub(t, map[string]string{"HUB_BOT_TOKENS": "example=" + hash + ",other=" + auth.HashToken("other-token")})
+	hash := server.HashToken("dev-token")
+	r := startHub(t, map[string]string{"HUB_BOT_TOKENS": "example=" + hash + ",other=" + server.HashToken("other-token")})
 	r.cancel()
 	<-r.done
 
@@ -388,7 +388,7 @@ func TestServeWarnsWhenNoBotIsConfigured(t *testing.T) {
 }
 
 func TestServeDoesNotWarnWhenABotIsConfigured(t *testing.T) {
-	r := startHub(t, map[string]string{"HUB_BOT_TOKENS": "example=" + auth.HashToken("dev-token")})
+	r := startHub(t, map[string]string{"HUB_BOT_TOKENS": "example=" + server.HashToken("dev-token")})
 	r.cancel()
 	<-r.done
 

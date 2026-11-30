@@ -16,7 +16,6 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
-	"github.com/libre-bots/hub/internal/reason"
 	"github.com/libre-bots/hub/internal/server"
 	"github.com/libre-bots/hub/internal/testkit"
 )
@@ -48,7 +47,7 @@ func logEnv(t *testing.T, err error) (grpc_testing.TestServiceClient, *bytes.Buf
 }
 
 func TestInternalErrorIsLoggedAndHidden(t *testing.T) {
-	c, buf := logEnv(t, reason.Internal("load thing", errors.New("connection reset")))
+	c, buf := logEnv(t, server.Internal("load thing", errors.New("connection reset")))
 
 	_, err := c.EmptyCall(t.Context(), &grpc_testing.Empty{})
 	require.Equal(t, codes.Internal, status.Code(err))
@@ -61,7 +60,7 @@ func TestInternalErrorIsLoggedAndHidden(t *testing.T) {
 }
 
 func TestStreamInternalErrorIsLogged(t *testing.T) {
-	c, buf := logEnv(t, reason.Internal("load thing", errors.New("connection reset")))
+	c, buf := logEnv(t, server.Internal("load thing", errors.New("connection reset")))
 
 	stream, err := c.StreamingOutputCall(t.Context(), &grpc_testing.StreamingOutputCallRequest{})
 	require.NoError(t, err)
@@ -86,7 +85,7 @@ func TestOtherErrorsAreNotLogged(t *testing.T) {
 }
 
 func TestDeadlineExceededIsWarnedAndHidden(t *testing.T) {
-	c, buf := logEnv(t, reason.Internal("load thing", context.DeadlineExceeded))
+	c, buf := logEnv(t, server.Internal("load thing", context.DeadlineExceeded))
 
 	_, err := c.EmptyCall(t.Context(), &grpc_testing.Empty{})
 	require.Equal(t, codes.DeadlineExceeded, status.Code(err))
@@ -99,7 +98,7 @@ func TestDeadlineExceededIsWarnedAndHidden(t *testing.T) {
 }
 
 func TestWrappedDeadlineExceededDoesNotLeakItsWrapping(t *testing.T) {
-	c, _ := logEnv(t, reason.Internal("load thing", fmt.Errorf("query guilds: %w", context.DeadlineExceeded)))
+	c, _ := logEnv(t, server.Internal("load thing", fmt.Errorf("query guilds: %w", context.DeadlineExceeded)))
 
 	_, err := c.EmptyCall(t.Context(), &grpc_testing.Empty{})
 	require.Equal(t, codes.DeadlineExceeded, status.Code(err))
@@ -108,7 +107,7 @@ func TestWrappedDeadlineExceededDoesNotLeakItsWrapping(t *testing.T) {
 
 func TestCanceledIsNotLogged(t *testing.T) {
 	for name, err := range map[string]error{
-		"internal": reason.Internal("load thing", context.Canceled),
+		"internal": server.Internal("load thing", context.Canceled),
 		"status":   status.FromContextError(context.Canceled).Err(),
 		"wrapped":  fmt.Errorf("load thing: %w", context.Canceled),
 	} {
@@ -132,7 +131,7 @@ func withShards(ctx context.Context, value string) context.Context {
 }
 
 func TestShardsAreLogged(t *testing.T) {
-	c, buf := logEnv(t, reason.Internal("load thing", errors.New("connection reset")))
+	c, buf := logEnv(t, server.Internal("load thing", errors.New("connection reset")))
 
 	_, err := c.EmptyCall(withShards(t.Context(), "0,1/4"), &grpc_testing.Empty{})
 	require.Equal(t, codes.Internal, status.Code(err))
@@ -140,7 +139,7 @@ func TestShardsAreLogged(t *testing.T) {
 }
 
 func TestShardsAreLoggedOnStreams(t *testing.T) {
-	c, buf := logEnv(t, reason.Internal("load thing", errors.New("connection reset")))
+	c, buf := logEnv(t, server.Internal("load thing", errors.New("connection reset")))
 
 	stream, err := c.StreamingOutputCall(withShards(t.Context(), "0,1/4"), &grpc_testing.StreamingOutputCallRequest{})
 	require.NoError(t, err)
@@ -150,7 +149,7 @@ func TestShardsAreLoggedOnStreams(t *testing.T) {
 }
 
 func TestNoShardsWithoutTheKey(t *testing.T) {
-	c, buf := logEnv(t, reason.Internal("load thing", errors.New("connection reset")))
+	c, buf := logEnv(t, server.Internal("load thing", errors.New("connection reset")))
 
 	_, err := c.EmptyCall(t.Context(), &grpc_testing.Empty{})
 	require.Equal(t, codes.Internal, status.Code(err))
@@ -167,7 +166,7 @@ func TestInvalidShardsAreIgnored(t *testing.T) {
 		"too long":  strings.Repeat("1,", 299) + "1/4",
 	} {
 		t.Run(name, func(t *testing.T) {
-			c, buf := logEnv(t, reason.Internal("load thing", errors.New("connection reset")))
+			c, buf := logEnv(t, server.Internal("load thing", errors.New("connection reset")))
 
 			_, err := c.EmptyCall(withShards(t.Context(), value), &grpc_testing.Empty{})
 			require.Equal(t, codes.Internal, status.Code(err))

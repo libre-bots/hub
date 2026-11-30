@@ -17,10 +17,8 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 
-	"github.com/libre-bots/hub/internal/config"
-	"github.com/libre-bots/hub/internal/retention"
+	"github.com/libre-bots/hub/internal/hub"
 	"github.com/libre-bots/hub/internal/server"
-	"github.com/libre-bots/hub/internal/stats"
 	"github.com/libre-bots/hub/internal/store"
 )
 
@@ -31,7 +29,7 @@ var (
 )
 
 func serve(ctx context.Context, getenv func(string) string, stderr io.Writer) error {
-	cfg, err := config.Load(getenv, os.ReadFile)
+	cfg, err := loadConfig(getenv, os.ReadFile)
 	if err != nil {
 		return err
 	}
@@ -68,6 +66,8 @@ func serve(ctx context.Context, getenv func(string) string, stderr io.Writer) er
 		Logger:     logger,
 		Version:    version,
 	})
+
+	hub.Register(srv)
 
 	lis, err := listen("tcp", cfg.ListenAddr)
 	if err != nil {
@@ -149,7 +149,7 @@ func runJobs(
 	defer ticker.Stop()
 	for {
 		guarded(logger, "retention", func() {
-			removed, err := retention.Run(ctx, pool, srv.Owners(), now())
+			removed, err := hub.RemoveLeftGuilds(ctx, pool, srv.Owners(), now())
 			if err != nil && ctx.Err() == nil {
 				logger.Error("retention job failed", "error", err)
 			} else if err == nil && removed > 0 {
@@ -157,7 +157,7 @@ func runJobs(
 			}
 		})
 		guarded(logger, "daily figures", func() {
-			if err := stats.WriteDaily(ctx, pool, bots, now()); err != nil && ctx.Err() == nil {
+			if err := hub.WriteDailyFigures(ctx, pool, bots, now()); err != nil && ctx.Err() == nil {
 				logger.Error("daily figures job failed", "error", err)
 			}
 		})
