@@ -375,7 +375,7 @@ func (q *Queries) ListStarboardTiersOnShards(ctx context.Context, arg ListStarbo
 	return items, nil
 }
 
-const touchStarboardSettings = `-- name: TouchStarboardSettings :exec
+const touchStarboardSettings = `-- name: TouchStarboardSettings :execrows
 UPDATE starboard_settings SET updated_at = $1 WHERE guild_id = $2
 `
 
@@ -384,9 +384,12 @@ type TouchStarboardSettingsParams struct {
 	GuildID int64
 }
 
-func (q *Queries) TouchStarboardSettings(ctx context.Context, arg TouchStarboardSettingsParams) error {
-	_, err := q.db.Exec(ctx, touchStarboardSettings, arg.Now, arg.GuildID)
-	return err
+func (q *Queries) TouchStarboardSettings(ctx context.Context, arg TouchStarboardSettingsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, touchStarboardSettings, arg.Now, arg.GuildID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateStarboardSettings = `-- name: UpdateStarboardSettings :one

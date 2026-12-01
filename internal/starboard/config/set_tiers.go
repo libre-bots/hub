@@ -31,15 +31,9 @@ func (s *Service) SetTiers(ctx context.Context, req *starboardv1.SetTiersRequest
 
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
-		guildID, scope, now := int64(req.GuildId), int64(req.Scope), s.now()
-		created, err := createConfig(ctx, q, guildID, now)
-		if err != nil {
+		guildID, scope := int64(req.GuildId), int64(req.Scope)
+		if err := ensureConfig(ctx, q, guildID, s.now()); err != nil {
 			return err
-		}
-		if !created {
-			if err := q.TouchStarboardSettings(ctx, sqlc.TouchStarboardSettingsParams{GuildID: guildID, Now: now}); err != nil {
-				return err
-			}
 		}
 		if err := q.DeleteStarboardTiers(ctx, sqlc.DeleteStarboardTiersParams{GuildID: guildID, Scope: scope}); err != nil {
 			return err

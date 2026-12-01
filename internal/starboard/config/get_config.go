@@ -18,24 +18,30 @@ func (s *Service) GetConfig(ctx context.Context, req *starboardv1.GetConfigReque
 		return nil, err
 	}
 
-	var created bool
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) (err error) {
-		created, err = createConfig(ctx, sqlc.New(tx), int64(req.GuildId), s.now())
-		return err
-	})
-	if err != nil {
-		return nil, server.Internal("create config", err)
-	}
-	if created {
-		cfg, err := s.publishAndLoad(ctx, req.GuildId)
+	for {
+		var created bool
+		err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) (err error) {
+			created, err = createConfig(ctx, sqlc.New(tx), int64(req.GuildId), s.now())
+			return err
+		})
 		if err != nil {
-			return nil, err
+			return nil, server.Internal("create config", err)
 		}
-		return &starboardv1.GetConfigResponse{Config: cfg}, nil
+		var cfg *starboardv1.Config
+		if created {
+			cfg, err = s.publishAndLoad(ctx, req.GuildId)
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			cfg, err = s.loadConfig(ctx, req.GuildId)
+			if err != nil {
+				return nil, server.Internal("load config", err)
+			}
+		}
+		// A reset may remove the config before the load; the next pass creates it again.
+		if cfg != nil {
+			return &starboardv1.GetConfigResponse{Config: cfg}, nil
+		}
 	}
-	cfg, err := s.loadConfig(ctx, req.GuildId)
-	if err != nil {
-		return nil, server.Internal("load config", err)
-	}
-	return &starboardv1.GetConfigResponse{Config: cfg}, nil
 }

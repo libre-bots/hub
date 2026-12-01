@@ -6,12 +6,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
 	hubv1 "github.com/libre-bots/hub/gen/librebots/hub/v1"
 	starboardv1 "github.com/libre-bots/hub/gen/librebots/starboard/v1"
+	"github.com/libre-bots/hub/internal/server"
 	"github.com/libre-bots/hub/internal/starboard"
+	"github.com/libre-bots/hub/internal/testkit"
 )
 
 func TestGetConfigCreatesTheDefaults(t *testing.T) {
@@ -91,6 +94,25 @@ func TestGetConfigCreatesTheDefaultsOnceWhenAskedTwiceAtOnce(t *testing.T) {
 	}
 }
 
+func TestGetConfigCreatesTheDefaultsAgainWhenTheyAreRemovedBeforeTheLoad(t *testing.T) {
+	var once sync.Once
+	var removeConfig func()
+	n := &onPublish{Notifier: server.NewLocalNotifier(8), hook: func() { once.Do(removeConfig) }}
+	env := testkit.New(t, testkit.WithNotifier(n), testkit.WithServerSetup(starboard.Register))
+	join(t, env, gid(1))
+	c := starboardv1.NewConfigServiceClient(env.Conn(t, starboard.Bot))
+	removeConfig = func() {
+		for _, table := range []string{"starboard_settings", "starboard_emojis"} {
+			_, err := env.Pool.Exec(context.Background(), `DELETE FROM `+table+` WHERE guild_id = $1`, int64(gid(1)))
+			assert.NoError(t, err)
+		}
+	}
+
+	resp, err := c.GetConfig(context.Background(), &starboardv1.GetConfigRequest{GuildId: gid(1)})
+	require.NoError(t, err)
+	require.True(t, proto.Equal(defaultConfig(gid(1)), resp.Config), resp.Config)
+}
+
 func TestGetConfigAfterAWholeResetCreatesTheDefaultsAgain(t *testing.T) {
 	c, _ := setup(t)
 	ctx := context.Background()
@@ -113,4 +135,15 @@ func TestGetConfigAfterAWholeResetCreatesTheDefaultsAgain(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, proto.Equal(defaultConfig(gid(1)), resp.Config), resp.Config)
 	require.True(t, proto.Equal(defaultConfig(gid(1)), receiveConfig(t, stream).Config))
+}
+
+type onPublish struct {
+	server.Notifier
+	hook func()
+}
+
+func (n *onPublish) Publish(ctx context.Context, e server.Event) error {
+	err := n.Notifier.Publish(ctx, e)
+	n.hook()
+	return err
 }

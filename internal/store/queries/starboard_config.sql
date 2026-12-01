@@ -58,7 +58,7 @@ SELECT * FROM starboard_settings WHERE guild_id = sqlc.arg(guild_id);
 INSERT INTO starboard_settings (guild_id, updated_at) VALUES (sqlc.arg(guild_id), sqlc.arg(now))
 ON CONFLICT (guild_id) DO NOTHING;
 
--- name: TouchStarboardSettings :exec
+-- name: TouchStarboardSettings :execrows
 UPDATE starboard_settings SET updated_at = sqlc.arg(now) WHERE guild_id = sqlc.arg(guild_id);
 
 -- name: DeleteStarboardSettings :exec
