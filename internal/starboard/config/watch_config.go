@@ -48,7 +48,7 @@ func (s *Service) WatchConfig(req *starboardv1.WatchConfigRequest, stream grpc.S
 			if !server.OnShards(e.GuildID, req.Shards) {
 				continue
 			}
-			cfg, err := s.loadConfig(ctx, e.GuildID)
+			cfg, err := s.loadConfigReadOnly(ctx, e.GuildID)
 			if err != nil {
 				return server.Internal("load config", err)
 			}

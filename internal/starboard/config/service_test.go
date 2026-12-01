@@ -126,6 +126,29 @@ func TestAWriteRacingAWholeResetLeavesAUsableConfig(t *testing.T) {
 	}
 }
 
+func TestCreatingTheDefaultsClearsLeftoverEmojisAndTiers(t *testing.T) {
+	c, env := setup(t)
+	ctx := context.Background()
+	for _, guild := range []uint64{gid(1), gid(2)} {
+		_, err := env.Pool.Exec(ctx, `INSERT INTO starboard_emojis (guild_id, position, unicode, kind)
+			VALUES ($1, 0, 'x', 'up'), ($1, 1, 'z', 'down')`, int64(guild))
+		require.NoError(t, err)
+		_, err = env.Pool.Exec(ctx, `INSERT INTO starboard_tiers (guild_id, threshold, unicode) VALUES ($1, 4, 'y')`, int64(guild))
+		require.NoError(t, err)
+	}
+
+	got, err := c.GetConfig(ctx, &starboardv1.GetConfigRequest{GuildId: gid(1)})
+	require.NoError(t, err)
+	require.True(t, proto.Equal(defaultConfig(gid(1)), got.Config), got.Config)
+
+	emojis := []*starboardv1.BoardEmoji{up(unicode("👍")), up(custom(9))}
+	set, err := c.SetEmojis(ctx, &starboardv1.SetEmojisRequest{GuildId: gid(2), Emojis: emojis})
+	require.NoError(t, err)
+	want := defaultConfig(gid(2))
+	want.Emojis = emojis
+	require.True(t, proto.Equal(want, set.Config), set.Config)
+}
+
 func TestAConfigCanBeResetAfterTheGuildLeft(t *testing.T) {
 	c, env := setup(t)
 	ctx := context.Background()

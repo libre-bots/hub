@@ -18,28 +18,31 @@ func (s *Service) GetConfig(ctx context.Context, req *starboardv1.GetConfigReque
 		return nil, err
 	}
 
-	// A reset may remove the config right after the create; the next pass creates it again.
-	for {
-		cfg, err := s.loadConfig(ctx, req.GuildId)
-		if err != nil {
-			return nil, server.Internal("load config", err)
-		}
-		if cfg != nil {
-			return &starboardv1.GetConfigResponse{Config: cfg}, nil
-		}
-		var created bool
-		err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) (err error) {
-			created, err = createConfig(ctx, sqlc.New(tx), int64(req.GuildId), s.now())
+	cfg, err := s.loadConfigReadOnly(ctx, req.GuildId)
+	if err != nil {
+		return nil, server.Internal("load config", err)
+	}
+	if cfg != nil {
+		return &starboardv1.GetConfigResponse{Config: cfg}, nil
+	}
+	var created bool
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) (err error) {
+		q, guildID := sqlc.New(tx), int64(req.GuildId)
+		if created, err = createConfig(ctx, q, guildID, s.now()); err != nil {
 			return err
-		})
-		if err != nil {
-			return nil, server.Internal("create config", err)
 		}
-		if created {
-			event := server.Event{Topic: TopicConfig, Bot: server.MustClient(ctx).Bot, GuildID: req.GuildId}
-			if err := s.n.Publish(ctx, event); err != nil {
-				return nil, server.Internal("publish config change", err)
-			}
+		// Loading under the config lock keeps a reset from removing the config before it is read.
+		cfg, err = loadConfig(ctx, q, guildID)
+		return err
+	})
+	if err != nil {
+		return nil, server.Internal("create config", err)
+	}
+	if created {
+		event := server.Event{Topic: TopicConfig, Bot: server.MustClient(ctx).Bot, GuildID: req.GuildId}
+		if err := s.n.Publish(ctx, event); err != nil {
+			return nil, server.Internal("publish config change", err)
 		}
 	}
+	return &starboardv1.GetConfigResponse{Config: cfg}, nil
 }

@@ -250,6 +250,13 @@ func createConfig(ctx context.Context, q *sqlc.Queries, guildID int64, now time.
 	if err != nil || inserted == 0 {
 		return false, err
 	}
+	// Rows left without their settings row would block the default emoji.
+	if err := q.DeleteStarboardEmojis(ctx, sqlc.DeleteStarboardEmojisParams{GuildID: guildID}); err != nil {
+		return false, err
+	}
+	if err := q.DeleteStarboardTiers(ctx, sqlc.DeleteStarboardTiersParams{GuildID: guildID}); err != nil {
+		return false, err
+	}
 	star := "⭐"
 	err = q.InsertStarboardEmoji(ctx, sqlc.InsertStarboardEmojiParams{GuildID: guildID, Unicode: &star, Kind: sqlc.StarboardEmojiKindUp})
 	if err != nil {
@@ -266,33 +273,37 @@ func ensureConfig(ctx context.Context, q *sqlc.Queries, guildID int64, now time.
 	return q.TouchStarboardSettings(ctx, sqlc.TouchStarboardSettingsParams{GuildID: guildID, Now: now})
 }
 
-func (s *Service) loadConfig(ctx context.Context, guildID uint64) (*starboardv1.Config, error) {
+func loadConfig(ctx context.Context, q *sqlc.Queries, guildID int64) (*starboardv1.Config, error) {
+	row, err := q.GetStarboardSettings(ctx, guildID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	emojis, err := q.ListStarboardEmojis(ctx, sqlc.ListStarboardEmojisParams{GuildID: guildID})
+	if err != nil {
+		return nil, err
+	}
+	tiers, err := q.ListStarboardTiers(ctx, sqlc.ListStarboardTiersParams{GuildID: guildID})
+	if err != nil {
+		return nil, err
+	}
+	cfg := &starboardv1.Config{Settings: settingsOf(row)}
+	for _, e := range emojis {
+		cfg.Emojis = append(cfg.Emojis, boardEmojiOf(e.Unicode, e.CustomID, e.Kind))
+	}
+	for _, t := range tiers {
+		cfg.Tiers = append(cfg.Tiers, tierOf(t.Threshold, t.Unicode, t.CustomID, t.Color))
+	}
+	return cfg, nil
+}
+
+func (s *Service) loadConfigReadOnly(ctx context.Context, guildID uint64) (*starboardv1.Config, error) {
 	var cfg *starboardv1.Config
-	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-		q := sqlc.New(tx)
-		row, err := q.GetStarboardSettings(ctx, int64(guildID))
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		emojis, err := q.ListStarboardEmojis(ctx, sqlc.ListStarboardEmojisParams{GuildID: int64(guildID)})
-		if err != nil {
-			return err
-		}
-		tiers, err := q.ListStarboardTiers(ctx, sqlc.ListStarboardTiersParams{GuildID: int64(guildID)})
-		if err != nil {
-			return err
-		}
-		cfg = &starboardv1.Config{Settings: settingsOf(row)}
-		for _, e := range emojis {
-			cfg.Emojis = append(cfg.Emojis, boardEmojiOf(e.Unicode, e.CustomID, e.Kind))
-		}
-		for _, t := range tiers {
-			cfg.Tiers = append(cfg.Tiers, tierOf(t.Threshold, t.Unicode, t.CustomID, t.Color))
-		}
-		return nil
+	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) (err error) {
+		cfg, err = loadConfig(ctx, sqlc.New(tx), int64(guildID))
+		return err
 	})
 	return cfg, err
 }
@@ -302,7 +313,7 @@ func (s *Service) publishAndLoad(ctx context.Context, guildID uint64) (*starboar
 	if err := s.n.Publish(ctx, event); err != nil {
 		return nil, server.Internal("publish config change", err)
 	}
-	cfg, err := s.loadConfig(ctx, guildID)
+	cfg, err := s.loadConfigReadOnly(ctx, guildID)
 	if err != nil {
 		return nil, server.Internal("load config", err)
 	}

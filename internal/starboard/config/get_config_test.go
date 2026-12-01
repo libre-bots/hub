@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
@@ -109,23 +108,43 @@ func TestGetConfigCreatesTheDefaultsOnceWhenAskedTwiceAtOnce(t *testing.T) {
 	require.EqualValues(t, 1, created.Load())
 }
 
-func TestGetConfigCreatesTheDefaultsAgainWhenTheyAreRemovedBeforeTheLoad(t *testing.T) {
-	var env *testkit.Env
-	var once sync.Once
-	removeConfig := func() {
-		for _, table := range []string{"starboard_settings", "starboard_emojis"} {
-			_, err := env.Pool.Exec(context.Background(), `DELETE FROM `+table+` WHERE guild_id = $1`, int64(gid(1)))
-			assert.NoError(t, err)
-		}
-	}
-	n := &onPublish{Notifier: server.NewLocalNotifier(8), hook: func(server.Event) { once.Do(removeConfig) }}
-	env = testkit.New(t, testkit.WithNotifier(n), testkit.WithServerSetup(starboard.Register))
-	join(t, env, gid(1))
-	c := starboardv1.NewConfigServiceClient(env.Conn(t, starboard.Bot))
-
-	resp, err := c.GetConfig(context.Background(), &starboardv1.GetConfigRequest{GuildId: gid(1)})
+func TestAWholeResetWaitsForGetConfigToLoadTheDefaultsItCreates(t *testing.T) {
+	c, env := setup(t)
+	ctx := context.Background()
+	tiersLock, err := env.Pool.Begin(ctx)
 	require.NoError(t, err)
-	require.True(t, proto.Equal(defaultConfig(gid(1)), resp.Config), resp.Config)
+	t.Cleanup(func() { _ = tiersLock.Rollback(ctx) })
+	_, err = tiersLock.Exec(ctx, `LOCK TABLE starboard_tiers IN ACCESS EXCLUSIVE MODE`)
+	require.NoError(t, err)
+
+	var got *starboardv1.GetConfigResponse
+	created := make(chan error, 1)
+	go func() {
+		var err error
+		got, err = c.GetConfig(ctx, &starboardv1.GetConfigRequest{GuildId: gid(1)})
+		created <- err
+	}()
+	require.Eventually(t, func() bool {
+		var waiting bool
+		err := env.Pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock' AND wait_event = 'relation'
+				AND query LIKE '%DeleteStarboardTiers%')`).Scan(&waiting)
+		return err == nil && waiting
+	}, 10*time.Second, 10*time.Millisecond)
+	reset := make(chan error, 1)
+	go func() {
+		_, err := c.ResetSettings(ctx, &starboardv1.ResetSettingsRequest{GuildId: gid(1)})
+		reset <- err
+	}()
+	waitForConfigLockWaiters(t, env, 1)
+	require.NoError(t, tiersLock.Rollback(ctx))
+
+	require.NoError(t, <-created)
+	require.True(t, proto.Equal(defaultConfig(gid(1)), got.Config), got.Config)
+	require.NoError(t, <-reset)
+	settings, emojis := storedConfig(t, env, gid(1))
+	require.Zero(t, settings)
+	require.Empty(t, emojis)
 }
 
 func TestGetConfigAfterAWholeResetCreatesTheDefaultsAgain(t *testing.T) {
