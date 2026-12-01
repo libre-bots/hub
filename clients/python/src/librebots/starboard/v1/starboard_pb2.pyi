@@ -599,7 +599,7 @@ class GetConfigResponse(_message.Message):
     CONFIG_FIELD_NUMBER: _builtins.int
     @_builtins.property
     def config(self) -> Global___Config:
-        """Absent when the guild has no config."""
+        """Always set."""
 
     def __init__(
         self,

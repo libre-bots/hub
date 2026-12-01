@@ -19,7 +19,7 @@ class ConfigServiceStub:
 
     def __init__(self, channel: _aio.Channel) -> None: ...
     GetConfig: _aio.UnaryUnaryMultiCallable[_starboard_pb2.GetConfigRequest, _starboard_pb2.GetConfigResponse]
-    """Returns the configuration of the guild; the config is absent when the guild has none."""
+    """Returns the configuration of the guild, creating it with the defaults when the guild has none; the defaults include ⭐ as the one upvote emoji. NOT_FOUND with REASON_GUILD_NOT_REGISTERED for a guild that is unknown or has left."""
     WatchConfig: _aio.UnaryStreamMultiCallable[_starboard_pb2.WatchConfigRequest, _starboard_pb2.WatchConfigResponse]
     """Sends the config of every guild on the shards that has one, then a guild's whole config again whenever any part of it changes, or removed_guild_id when it is gone; snapshot_done marks the end of the first part. The stream ends with UNAVAILABLE when the bot falls behind or the hub shuts down; the bot then reconnects and replaces its whole cache with the new snapshot."""
     UpdateSettings: _aio.UnaryUnaryMultiCallable[_starboard_pb2.UpdateSettingsRequest, _starboard_pb2.UpdateSettingsResponse]
@@ -42,7 +42,7 @@ class ConfigServiceServicer(metaclass=_abc_1.ABCMeta):
         request: _starboard_pb2.GetConfigRequest,
         context: _aio.ServicerContext[_starboard_pb2.GetConfigRequest, _abc.Awaitable[_starboard_pb2.GetConfigResponse]],
     ) -> _abc.Awaitable[_starboard_pb2.GetConfigResponse]:
-        """Returns the configuration of the guild; the config is absent when the guild has none."""
+        """Returns the configuration of the guild, creating it with the defaults when the guild has none; the defaults include ⭐ as the one upvote emoji. NOT_FOUND with REASON_GUILD_NOT_REGISTERED for a guild that is unknown or has left."""
 
     @_abc_1.abstractmethod
     def WatchConfig(

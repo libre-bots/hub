@@ -106,7 +106,7 @@ answer only the bot named `starboard` in `HUB_BOT_TOKENS`. Other bots get `PERMI
 
 `ConfigService`:
 
-- `GetConfig`: returns the config of one guild.
+- `GetConfig`: returns the config of one guild, created with the defaults when it has none.
 - `WatchConfig`: streams each guild with a config on the bot's shards, then the changes; a marker ends the snapshot.
 - `UpdateSettings`: changes the settings named in a mask, after checking the limits.
 - `SetEmojis`: replaces the board emojis of a guild.
@@ -123,9 +123,9 @@ answer only the bot named `starboard` in `HUB_BOT_TOKENS`. Other bots get `PERMI
 - `TakePostsToDelete`: hands the bot the messages of posts it still has to delete, each at most once an hour.
 - `ConfirmPostDeleted`: tells the hub that such a message is gone, deleted by the bot or unknown to Discord.
 
-`UpdateSettings`, `SetEmojis` and `SetTiers` need a guild the bot has reported as joined and has not left, and so does
-`ReportStars` when a message gets its entry. For any other guild they answer `NOT_FOUND`, so configs and entries only
-exist for guilds the 30-day clean-up knows.
+`GetConfig`, `UpdateSettings`, `SetEmojis` and `SetTiers` need a guild the bot has reported as joined and has not left,
+and so does `ReportStars` when a message gets its entry. For any other guild they answer `NOT_FOUND`, so configs and
+entries only exist for guilds the 30-day clean-up knows.
 
 A person's data is `starboard-entries`: the entries of messages they wrote. Deleting a person's data deletes those
 entries and lists their posts for the bot to delete. Moderator decisions on a message belong to the server and stay. A

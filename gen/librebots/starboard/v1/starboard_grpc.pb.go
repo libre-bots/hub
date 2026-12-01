@@ -34,7 +34,7 @@ const (
 // The starboard bot's configuration of each guild. Only the bot named starboard in HUB_BOT_TOKENS may call it; others
 // get PERMISSION_DENIED.
 type ConfigServiceClient interface {
-	// Returns the configuration of the guild; the config is absent when the guild has none.
+	// Returns the configuration of the guild, creating it with the defaults when the guild has none; the defaults include ⭐ as the one upvote emoji. NOT_FOUND with REASON_GUILD_NOT_REGISTERED for a guild that is unknown or has left.
 	GetConfig(ctx context.Context, in *GetConfigRequest, opts ...grpc.CallOption) (*GetConfigResponse, error)
 	// Sends the config of every guild on the shards that has one, then a guild's whole config again whenever any part of it changes, or removed_guild_id when it is gone; snapshot_done marks the end of the first part. The stream ends with UNAVAILABLE when the bot falls behind or the hub shuts down; the bot then reconnects and replaces its whole cache with the new snapshot.
 	WatchConfig(ctx context.Context, in *WatchConfigRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchConfigResponse], error)
@@ -132,7 +132,7 @@ func (c *configServiceClient) ResetSettings(ctx context.Context, in *ResetSettin
 // The starboard bot's configuration of each guild. Only the bot named starboard in HUB_BOT_TOKENS may call it; others
 // get PERMISSION_DENIED.
 type ConfigServiceServer interface {
-	// Returns the configuration of the guild; the config is absent when the guild has none.
+	// Returns the configuration of the guild, creating it with the defaults when the guild has none; the defaults include ⭐ as the one upvote emoji. NOT_FOUND with REASON_GUILD_NOT_REGISTERED for a guild that is unknown or has left.
 	GetConfig(context.Context, *GetConfigRequest) (*GetConfigResponse, error)
 	// Sends the config of every guild on the shards that has one, then a guild's whole config again whenever any part of it changes, or removed_guild_id when it is gone; snapshot_done marks the end of the first part. The stream ends with UNAVAILABLE when the bot falls behind or the hub shuts down; the bot then reconnects and replaces its whole cache with the new snapshot.
 	WatchConfig(*WatchConfigRequest, grpc.ServerStreamingServer[WatchConfigResponse]) error

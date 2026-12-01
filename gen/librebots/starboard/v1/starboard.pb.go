@@ -1283,7 +1283,7 @@ func (x *GetConfigRequest) GetGuildId() uint64 {
 
 type GetConfigResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Absent when the guild has no config.
+	// Always set.
 	Config        *Config `protobuf:"bytes,1,opt,name=config,proto3" json:"config,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
