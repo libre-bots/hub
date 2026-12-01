@@ -55,11 +55,11 @@ func TestConfigWritesNeedARegisteredGuild(t *testing.T) {
 			_, err := hubv1.NewGuildServiceClient(env.Conn(t, "alpha")).GuildJoined(ctx, &hubv1.GuildJoinedRequest{GuildId: guild})
 			require.NoError(t, err)
 			requireNotRegistered(t, tt.write(guild))
-			resp, err := c.GetConfig(ctx, &starboardv1.GetConfigRequest{GuildId: guild})
-			require.NoError(t, err)
-			require.Nil(t, resp.Config)
 
 			join(t, env, guild)
+			resp, err := c.GetConfig(ctx, &starboardv1.GetConfigRequest{GuildId: guild})
+			require.NoError(t, err)
+			require.True(t, proto.Equal(defaultConfig(guild), resp.Config), resp.Config)
 			require.NoError(t, tt.write(guild))
 
 			_, err = hubv1.NewGuildServiceClient(env.Conn(t, starboard.Bot)).GuildLeft(ctx, &hubv1.GuildLeftRequest{GuildId: guild})
@@ -67,6 +67,86 @@ func TestConfigWritesNeedARegisteredGuild(t *testing.T) {
 			requireNotRegistered(t, tt.write(guild))
 		})
 	}
+}
+
+func TestAWriteRacingAWholeResetLeavesAUsableConfig(t *testing.T) {
+	c, env := setup(t)
+	ctx := context.Background()
+	writes := []struct {
+		name  string
+		write func(guild uint64) (*starboardv1.Config, error)
+		want  func(cfg *starboardv1.Config)
+	}{
+		{"UpdateSettings", func(guild uint64) (*starboardv1.Config, error) {
+			resp, err := update(c, &starboardv1.Settings{GuildId: guild, Required: 5}, "required")
+			return resp.GetConfig(), err
+		}, func(cfg *starboardv1.Config) { cfg.Settings.Required = 5 }},
+		{"SetEmojis", func(guild uint64) (*starboardv1.Config, error) {
+			resp, err := c.SetEmojis(ctx, &starboardv1.SetEmojisRequest{GuildId: guild, Emojis: []*starboardv1.BoardEmoji{up(unicode("👍"))}})
+			return resp.GetConfig(), err
+		}, func(cfg *starboardv1.Config) { cfg.Emojis = []*starboardv1.BoardEmoji{up(unicode("👍"))} }},
+		{"SetTiers", func(guild uint64) (*starboardv1.Config, error) {
+			resp, err := c.SetTiers(ctx, &starboardv1.SetTiersRequest{GuildId: guild, Tiers: []*starboardv1.Tier{{Threshold: 4, Emoji: unicode("y")}}})
+			return resp.GetConfig(), err
+		}, func(cfg *starboardv1.Config) { cfg.Tiers = []*starboardv1.Tier{{Threshold: 4, Emoji: unicode("y")}} }},
+	}
+	for i, tt := range writes {
+		t.Run(tt.name, func(t *testing.T) {
+			guild := gid(uint64(i + 1))
+			_, err := c.GetConfig(ctx, &starboardv1.GetConfigRequest{GuildId: guild})
+			require.NoError(t, err)
+
+			reset := holdConfigLock(t, env, guild)
+			for _, table := range []string{"starboard_settings", "starboard_emojis", "starboard_tiers"} {
+				_, err := reset.Exec(ctx, `DELETE FROM `+table+` WHERE guild_id = $1`, int64(guild))
+				require.NoError(t, err)
+			}
+
+			type result struct {
+				cfg *starboardv1.Config
+				err error
+			}
+			done := make(chan result, 1)
+			go func() {
+				cfg, err := tt.write(guild)
+				done <- result{cfg, err}
+			}()
+			waitForLockWaiters(t, env, "advisory", "LockStarboardConfig", 1)
+			require.NoError(t, reset.Commit(ctx))
+
+			res := <-done
+			require.NoError(t, res.err)
+			want := defaultConfig(guild)
+			tt.want(want)
+			require.True(t, proto.Equal(want, res.cfg), res.cfg)
+			got, err := c.GetConfig(ctx, &starboardv1.GetConfigRequest{GuildId: guild})
+			require.NoError(t, err)
+			require.True(t, proto.Equal(want, got.Config), got.Config)
+		})
+	}
+}
+
+func TestCreatingTheDefaultsClearsLeftoverEmojisAndTiers(t *testing.T) {
+	c, env := setup(t)
+	ctx := context.Background()
+	for _, guild := range []uint64{gid(1), gid(2)} {
+		_, err := env.Pool.Exec(ctx, `INSERT INTO starboard_emojis (guild_id, position, unicode, kind)
+			VALUES ($1, 0, 'x', 'up'), ($1, 1, 'z', 'down')`, int64(guild))
+		require.NoError(t, err)
+		_, err = env.Pool.Exec(ctx, `INSERT INTO starboard_tiers (guild_id, threshold, unicode) VALUES ($1, 4, 'y')`, int64(guild))
+		require.NoError(t, err)
+	}
+
+	got, err := c.GetConfig(ctx, &starboardv1.GetConfigRequest{GuildId: gid(1)})
+	require.NoError(t, err)
+	require.True(t, proto.Equal(defaultConfig(gid(1)), got.Config), got.Config)
+
+	emojis := []*starboardv1.BoardEmoji{up(unicode("👍")), up(custom(9))}
+	set, err := c.SetEmojis(ctx, &starboardv1.SetEmojisRequest{GuildId: gid(2), Emojis: emojis})
+	require.NoError(t, err)
+	want := defaultConfig(gid(2))
+	want.Emojis = emojis
+	require.True(t, proto.Equal(want, set.Config), set.Config)
 }
 
 func TestAConfigCanBeResetAfterTheGuildLeft(t *testing.T) {
@@ -140,7 +220,15 @@ func TestWritesNotify(t *testing.T) {
 	expect(func() error {
 		_, err := c.ResetSettings(ctx, &starboardv1.ResetSettingsRequest{GuildId: gid(1)})
 		return err
-	}, func() bool { return current() == nil })
+	}, func() bool {
+		var exists bool
+		require.NoError(t, env.Pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM starboard_settings WHERE guild_id = $1)`, int64(gid(1))).Scan(&exists))
+		return !exists
+	})
+	expect(func() error {
+		_, err := c.GetConfig(ctx, &starboardv1.GetConfigRequest{GuildId: gid(1)})
+		return err
+	}, func() bool { return len(current().Emojis) == 1 })
 }
 
 func requireNotRegistered(t *testing.T, err error) {

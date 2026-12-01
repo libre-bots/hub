@@ -421,7 +421,7 @@ class Config(_message.Message):
 
     @_builtins.property
     def emojis(self) -> _containers.RepeatedCompositeFieldContainer[Global___BoardEmoji]:
-        """The board emojis in order; empty when the guild set none."""
+        """The board emojis in order; empty when no emojis are stored."""
 
     @_builtins.property
     def tiers(self) -> _containers.RepeatedCompositeFieldContainer[Global___Tier]:
@@ -599,7 +599,7 @@ class GetConfigResponse(_message.Message):
     CONFIG_FIELD_NUMBER: _builtins.int
     @_builtins.property
     def config(self) -> Global___Config:
-        """Absent when the guild has no config."""
+        """Always set."""
 
     def __init__(
         self,

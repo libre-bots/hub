@@ -118,7 +118,7 @@ func defaultSettings(guildID uint64) *starboardv1.Settings {
 		NameStyle:     starboardv1.NameStyle_NAME_STYLE_DISPLAY_NAME,
 		ShowAvatar:    true,
 		ShowReply:     true,
-		JumpLink:      starboardv1.JumpLink_JUMP_LINK_BUTTON,
+		JumpLink:      starboardv1.JumpLink_JUMP_LINK_MENTION,
 		PostStyle:     starboardv1.PostStyle_POST_STYLE_COPY,
 		MaxContent:    1000,
 		MaxImages:     4,
@@ -242,33 +242,68 @@ func tierOf(threshold int32, unicode *string, customID *int64, color *int32) *st
 	return tier
 }
 
-func (s *Service) loadConfig(ctx context.Context, guildID uint64) (*starboardv1.Config, error) {
+func createConfig(ctx context.Context, q *sqlc.Queries, guildID int64, now time.Time) (bool, error) {
+	if err := q.LockStarboardConfig(ctx, guildID); err != nil {
+		return false, err
+	}
+	inserted, err := q.InsertStarboardDefaults(ctx, sqlc.InsertStarboardDefaultsParams{GuildID: guildID, Now: now})
+	if err != nil || inserted == 0 {
+		return false, err
+	}
+	// Rows left without their settings row would block the default emoji or leak into the defaults.
+	if err := q.DeleteStarboardEmojis(ctx, sqlc.DeleteStarboardEmojisParams{GuildID: guildID}); err != nil {
+		return false, err
+	}
+	if err := q.DeleteStarboardTiers(ctx, sqlc.DeleteStarboardTiersParams{GuildID: guildID}); err != nil {
+		return false, err
+	}
+	star := "⭐"
+	err = q.InsertStarboardEmoji(ctx, sqlc.InsertStarboardEmojiParams{GuildID: guildID, Unicode: &star, Kind: sqlc.StarboardEmojiKindUp})
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func ensureConfig(ctx context.Context, q *sqlc.Queries, guildID int64, now time.Time) error {
+	created, err := createConfig(ctx, q, guildID, now)
+	if err != nil || created {
+		return err
+	}
+	return q.TouchStarboardSettings(ctx, sqlc.TouchStarboardSettingsParams{GuildID: guildID, Now: now})
+}
+
+func loadConfig(ctx context.Context, q *sqlc.Queries, guildID int64) (*starboardv1.Config, error) {
+	row, err := q.GetStarboardSettings(ctx, guildID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	emojis, err := q.ListStarboardEmojis(ctx, sqlc.ListStarboardEmojisParams{GuildID: guildID})
+	if err != nil {
+		return nil, err
+	}
+	tiers, err := q.ListStarboardTiers(ctx, sqlc.ListStarboardTiersParams{GuildID: guildID})
+	if err != nil {
+		return nil, err
+	}
+	cfg := &starboardv1.Config{Settings: settingsOf(row)}
+	for _, e := range emojis {
+		cfg.Emojis = append(cfg.Emojis, boardEmojiOf(e.Unicode, e.CustomID, e.Kind))
+	}
+	for _, t := range tiers {
+		cfg.Tiers = append(cfg.Tiers, tierOf(t.Threshold, t.Unicode, t.CustomID, t.Color))
+	}
+	return cfg, nil
+}
+
+func (s *Service) loadConfigReadOnly(ctx context.Context, guildID uint64) (*starboardv1.Config, error) {
 	var cfg *starboardv1.Config
-	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-		q := sqlc.New(tx)
-		row, err := q.GetStarboardSettings(ctx, int64(guildID))
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		emojis, err := q.ListStarboardEmojis(ctx, sqlc.ListStarboardEmojisParams{GuildID: int64(guildID)})
-		if err != nil {
-			return err
-		}
-		tiers, err := q.ListStarboardTiers(ctx, sqlc.ListStarboardTiersParams{GuildID: int64(guildID)})
-		if err != nil {
-			return err
-		}
-		cfg = &starboardv1.Config{Settings: settingsOf(row)}
-		for _, e := range emojis {
-			cfg.Emojis = append(cfg.Emojis, boardEmojiOf(e.Unicode, e.CustomID, e.Kind))
-		}
-		for _, t := range tiers {
-			cfg.Tiers = append(cfg.Tiers, tierOf(t.Threshold, t.Unicode, t.CustomID, t.Color))
-		}
-		return nil
+	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) (err error) {
+		cfg, err = loadConfig(ctx, sqlc.New(tx), int64(guildID))
+		return err
 	})
 	return cfg, err
 }
@@ -278,7 +313,7 @@ func (s *Service) publishAndLoad(ctx context.Context, guildID uint64) (*starboar
 	if err := s.n.Publish(ctx, event); err != nil {
 		return nil, server.Internal("publish config change", err)
 	}
-	cfg, err := s.loadConfig(ctx, guildID)
+	cfg, err := s.loadConfigReadOnly(ctx, guildID)
 	if err != nil {
 		return nil, server.Internal("load config", err)
 	}

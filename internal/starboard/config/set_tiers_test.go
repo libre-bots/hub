@@ -57,3 +57,13 @@ func TestTiersAreValidatedAndLimited(t *testing.T) {
 	require.EqualValues(t, 10, resp.Config.Tiers[3].Threshold)
 	require.Nil(t, resp.Config.Tiers[3].Color)
 }
+
+func TestSetTiersOnAFreshGuildCreatesTheDefaults(t *testing.T) {
+	c, _ := setup(t)
+	tiers := []*starboardv1.Tier{{Threshold: 4, Emoji: unicode("y")}}
+	resp, err := c.SetTiers(context.Background(), &starboardv1.SetTiersRequest{GuildId: gid(3), Tiers: tiers})
+	require.NoError(t, err)
+	want := defaultConfig(gid(3))
+	want.Tiers = tiers
+	require.True(t, proto.Equal(want, resp.Config), resp.Config)
+}

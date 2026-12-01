@@ -90,6 +90,9 @@ func (o *Owner) DeleteGuild(ctx context.Context, guildID uint64) ([]server.Categ
 	var settings, emojis, tiers, entryCount, flags, deletions int64
 	err := pgx.BeginFunc(ctx, o.pool, func(tx pgx.Tx) (err error) {
 		q := sqlc.New(tx)
+		if err = q.LockStarboardConfig(ctx, id); err != nil {
+			return fmt.Errorf("lock config: %w", err)
+		}
 		if settings, err = q.DeleteStarboardGuildSettings(ctx, id); err != nil {
 			return fmt.Errorf("delete settings: %w", err)
 		}

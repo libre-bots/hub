@@ -93,7 +93,7 @@ func TestStarboardTablesExist(t *testing.T) {
 	require.True(t, showAvatar)
 	require.True(t, showReply)
 	require.False(t, reupload)
-	require.Equal(t, "button", jumpLink)
+	require.Equal(t, "mention", jumpLink)
 	require.False(t, linksAsText)
 	require.Equal(t, "copy", postStyle)
 	require.Equal(t, 1000, maxContent)

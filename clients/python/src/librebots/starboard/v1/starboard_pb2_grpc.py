@@ -74,7 +74,7 @@ class ConfigServiceServicer:
     """
 
     def GetConfig(self, request, context):
-        """Returns the configuration of the guild; the config is absent when the guild has none.
+        """Returns the configuration of the guild, creating it with the defaults when the guild has none; the defaults include ⭐ as the one upvote emoji. NOT_FOUND with REASON_GUILD_NOT_REGISTERED for a guild that is unknown or has left.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')

@@ -31,7 +31,7 @@ func (s *Service) SetEmojis(ctx context.Context, req *starboardv1.SetEmojisReque
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
 		guildID, scope := int64(req.GuildId), int64(req.Scope)
-		if err := q.EnsureStarboardSettings(ctx, sqlc.EnsureStarboardSettingsParams{GuildID: guildID, Now: s.now()}); err != nil {
+		if err := ensureConfig(ctx, q, guildID, s.now()); err != nil {
 			return err
 		}
 		if err := q.DeleteStarboardEmojis(ctx, sqlc.DeleteStarboardEmojisParams{GuildID: guildID, Scope: scope}); err != nil {
