@@ -36,7 +36,7 @@ func (s *Service) GetConfig(ctx context.Context, req *starboardv1.GetConfigReque
 		return err
 	})
 	if err != nil {
-		return nil, server.Internal("create config", err)
+		return nil, server.Internal("create and load config", err)
 	}
 	if created {
 		event := server.Event{Topic: TopicConfig, Bot: server.MustClient(ctx).Bot, GuildID: req.GuildId}

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
@@ -98,7 +99,7 @@ func TestGetConfigCreatesTheDefaultsOnceWhenAskedTwiceAtOnce(t *testing.T) {
 			resps[i], errs[i] = c.GetConfig(context.Background(), &starboardv1.GetConfigRequest{GuildId: gid(2)})
 		})
 	}
-	waitForConfigLockWaiters(t, env, 2)
+	waitForLockWaiters(t, env, "advisory", "LockStarboardConfig", 2)
 	require.NoError(t, held.Rollback(context.Background()))
 	wg.Wait()
 	for i := range 2 {
@@ -116,6 +117,12 @@ func TestAWholeResetWaitsForGetConfigToLoadTheDefaultsItCreates(t *testing.T) {
 	t.Cleanup(func() { _ = tiersLock.Rollback(ctx) })
 	_, err = tiersLock.Exec(ctx, `LOCK TABLE starboard_tiers IN ACCESS EXCLUSIVE MODE`)
 	require.NoError(t, err)
+	// Off the pool: it may hold only four connections, which the tiers lock, both calls and the polls fill.
+	conn, err := pgx.Connect(ctx, env.Pool.Config().ConnString())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close(ctx) })
+	settingsLock, err := conn.Begin(ctx)
+	require.NoError(t, err)
 
 	var got *starboardv1.GetConfigResponse
 	created := make(chan error, 1)
@@ -124,23 +131,31 @@ func TestAWholeResetWaitsForGetConfigToLoadTheDefaultsItCreates(t *testing.T) {
 		got, err = c.GetConfig(ctx, &starboardv1.GetConfigRequest{GuildId: gid(1)})
 		created <- err
 	}()
-	require.Eventually(t, func() bool {
-		var waiting bool
-		err := env.Pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
-			WHERE datname = current_database() AND wait_event_type = 'Lock' AND wait_event = 'relation'
-				AND query LIKE '%DeleteStarboardTiers%')`).Scan(&waiting)
-		return err == nil && waiting
-	}, 10*time.Second, 10*time.Millisecond)
+	waitForLockWaiters(t, env, "relation", "DeleteStarboardTiers", 1)
 	reset := make(chan error, 1)
 	go func() {
 		_, err := c.ResetSettings(ctx, &starboardv1.ResetSettingsRequest{GuildId: gid(1)})
 		reset <- err
 	}()
-	waitForConfigLockWaiters(t, env, 1)
+	waitForLockWaiters(t, env, "advisory", "LockStarboardConfig", 1)
+	// A transaction that already locked the table reads past this queued lock; one begun after the commit waits.
+	locked := make(chan error, 1)
+	go func() {
+		_, err := settingsLock.Exec(ctx, `LOCK TABLE starboard_settings IN ACCESS EXCLUSIVE MODE`)
+		locked <- err
+	}()
+	waitForLockWaiters(t, env, "relation", "LOCK TABLE starboard_settings", 1)
 	require.NoError(t, tiersLock.Rollback(ctx))
 
-	require.NoError(t, <-created)
+	select {
+	case err := <-created:
+		require.NoError(t, err)
+	case <-time.After(10 * time.Second):
+		require.FailNow(t, "GetConfig loaded the config after its commit")
+	}
 	require.True(t, proto.Equal(defaultConfig(gid(1)), got.Config), got.Config)
+	require.NoError(t, <-locked)
+	require.NoError(t, settingsLock.Rollback(ctx))
 	require.NoError(t, <-reset)
 	settings, emojis := storedConfig(t, env, gid(1))
 	require.Zero(t, settings)
@@ -201,9 +216,9 @@ func TestAWholeResetRacingGetConfigLeavesNoConfigOrTheDefaults(t *testing.T) {
 			held := holdConfigLock(t, env, guild)
 			done := make(chan error, 2)
 			go func() { done <- first() }()
-			waitForConfigLockWaiters(t, env, 1)
+			waitForLockWaiters(t, env, "advisory", "LockStarboardConfig", 1)
 			go func() { done <- second() }()
-			waitForConfigLockWaiters(t, env, 2)
+			waitForLockWaiters(t, env, "advisory", "LockStarboardConfig", 2)
 			require.NoError(t, held.Rollback(ctx))
 			require.NoError(t, <-done)
 			require.NoError(t, <-done)

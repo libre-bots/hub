@@ -250,7 +250,7 @@ func createConfig(ctx context.Context, q *sqlc.Queries, guildID int64, now time.
 	if err != nil || inserted == 0 {
 		return false, err
 	}
-	// Rows left without their settings row would block the default emoji.
+	// Rows left without their settings row would block the default emoji or leak into the defaults.
 	if err := q.DeleteStarboardEmojis(ctx, sqlc.DeleteStarboardEmojisParams{GuildID: guildID}); err != nil {
 		return false, err
 	}

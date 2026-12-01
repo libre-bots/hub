@@ -111,7 +111,7 @@ func TestAWriteRacingAWholeResetLeavesAUsableConfig(t *testing.T) {
 				cfg, err := tt.write(guild)
 				done <- result{cfg, err}
 			}()
-			waitForConfigLockWaiters(t, env, 1)
+			waitForLockWaiters(t, env, "advisory", "LockStarboardConfig", 1)
 			require.NoError(t, reset.Commit(ctx))
 
 			res := <-done

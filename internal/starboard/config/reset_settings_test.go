@@ -67,7 +67,7 @@ func TestAWholeResetWaitsForAConfigBeingCreated(t *testing.T) {
 		_, err := c.ResetSettings(ctx, &starboardv1.ResetSettingsRequest{GuildId: gid(1)})
 		reset <- err
 	}()
-	waitForConfigLockWaiters(t, env, 1)
+	waitForLockWaiters(t, env, "advisory", "LockStarboardConfig", 1)
 	star := "⭐"
 	err = q.InsertStarboardEmoji(ctx, sqlc.InsertStarboardEmojiParams{GuildID: int64(gid(1)), Unicode: &star, Kind: sqlc.StarboardEmojiKindUp})
 	require.NoError(t, err)

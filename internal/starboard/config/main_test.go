@@ -96,13 +96,13 @@ func holdConfigLock(t *testing.T, env *testkit.Env, guild uint64) pgx.Tx {
 	return tx
 }
 
-func waitForConfigLockWaiters(t *testing.T, env *testkit.Env, n int) {
+func waitForLockWaiters(t *testing.T, env *testkit.Env, waitEvent, statement string, n int) {
 	t.Helper()
 	require.Eventually(t, func() bool {
 		var waiting int
 		err := env.Pool.QueryRow(context.Background(), `SELECT count(*) FROM pg_stat_activity
-			WHERE datname = current_database() AND wait_event_type = 'Lock' AND wait_event = 'advisory'
-				AND query LIKE '%LockStarboardConfig%'`).Scan(&waiting)
+			WHERE datname = current_database() AND wait_event_type = 'Lock' AND wait_event = $1
+				AND query LIKE '%' || $2 || '%'`, waitEvent, statement).Scan(&waiting)
 		return err == nil && waiting == n
 	}, 10*time.Second, 10*time.Millisecond)
 }
