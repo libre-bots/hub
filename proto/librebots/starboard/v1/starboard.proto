@@ -196,7 +196,7 @@ message Tier {
 message Config {
   // Always set.
   Settings settings = 1;
-  // The board emojis in order; empty when the guild set none.
+  // The board emojis in order; empty only when the guild removed them all.
   repeated BoardEmoji emojis = 2;
   // The display tiers by threshold; empty when the guild set none.
   repeated Tier tiers = 3;

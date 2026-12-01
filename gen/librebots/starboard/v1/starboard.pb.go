@@ -904,7 +904,7 @@ type Config struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Always set.
 	Settings *Settings `protobuf:"bytes,1,opt,name=settings,proto3" json:"settings,omitempty"`
-	// The board emojis in order; empty when the guild set none.
+	// The board emojis in order; empty only when the guild removed them all.
 	Emojis []*BoardEmoji `protobuf:"bytes,2,rep,name=emojis,proto3" json:"emojis,omitempty"`
 	// The display tiers by threshold; empty when the guild set none.
 	Tiers         []*Tier `protobuf:"bytes,3,rep,name=tiers,proto3" json:"tiers,omitempty"`

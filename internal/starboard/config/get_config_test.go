@@ -95,18 +95,18 @@ func TestGetConfigCreatesTheDefaultsOnceWhenAskedTwiceAtOnce(t *testing.T) {
 }
 
 func TestGetConfigCreatesTheDefaultsAgainWhenTheyAreRemovedBeforeTheLoad(t *testing.T) {
+	var env *testkit.Env
 	var once sync.Once
-	var removeConfig func()
-	n := &onPublish{Notifier: server.NewLocalNotifier(8), hook: func() { once.Do(removeConfig) }}
-	env := testkit.New(t, testkit.WithNotifier(n), testkit.WithServerSetup(starboard.Register))
-	join(t, env, gid(1))
-	c := starboardv1.NewConfigServiceClient(env.Conn(t, starboard.Bot))
-	removeConfig = func() {
+	removeConfig := func() {
 		for _, table := range []string{"starboard_settings", "starboard_emojis"} {
 			_, err := env.Pool.Exec(context.Background(), `DELETE FROM `+table+` WHERE guild_id = $1`, int64(gid(1)))
 			assert.NoError(t, err)
 		}
 	}
+	n := &onPublish{Notifier: server.NewLocalNotifier(8), hook: func() { once.Do(removeConfig) }}
+	env = testkit.New(t, testkit.WithNotifier(n), testkit.WithServerSetup(starboard.Register))
+	join(t, env, gid(1))
+	c := starboardv1.NewConfigServiceClient(env.Conn(t, starboard.Bot))
 
 	resp, err := c.GetConfig(context.Background(), &starboardv1.GetConfigRequest{GuildId: gid(1)})
 	require.NoError(t, err)
