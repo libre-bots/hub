@@ -18,13 +18,9 @@ func TestFirstUpdateCreatesTheDefaults(t *testing.T) {
 	c, _ := setup(t)
 	resp, err := update(c, &starboardv1.Settings{GuildId: gid(1), ChannelId: gid(9)}, "channel_id")
 	require.NoError(t, err)
-	s := resp.Config.Settings
-	require.EqualValues(t, 3, s.Required)
-	require.Nil(t, s.RemoveAt)
-	require.Equal(t, starboardv1.OnPostDeleted_ON_POST_DELETED_FREEZE, s.OnPostDeleted)
-	require.Equal(t, starboardv1.PostStyle_POST_STYLE_COPY, s.PostStyle)
-	require.Equal(t, starboardv1.JumpLink_JUMP_LINK_MENTION, s.JumpLink)
-	require.Equal(t, gid(9), s.ChannelId)
+	want := defaultConfig(gid(1))
+	want.Settings.ChannelId = gid(9)
+	require.True(t, proto.Equal(want, resp.Config), resp.Config)
 }
 
 func TestMaskedUpdatesDoNotUndoEachOther(t *testing.T) {
@@ -137,9 +133,8 @@ func TestARejectedFirstUpdateLeavesNoConfig(t *testing.T) {
 	_, err := update(c, &starboardv1.Settings{GuildId: gid(1), Enabled: true}, "enabled")
 	requireReason(t, err, hubv1.Reason_REASON_INVALID_SETTING)
 
-	resp, err := c.GetConfig(context.Background(), &starboardv1.GetConfigRequest{GuildId: gid(1)})
-	require.NoError(t, err)
-	require.Nil(t, resp.Config)
+	stream := startWatch(t, c, shardSet(4, 1))
+	require.True(t, receiveConfig(t, stream).SnapshotDone)
 }
 
 func TestEveryEnumSettingRoundTrips(t *testing.T) {

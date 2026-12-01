@@ -43,11 +43,18 @@ func (s *Service) UpdateSettings(ctx context.Context, req *starboardv1.UpdateSet
 	now := s.now()
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
+		guildID := int64(req.Settings.GuildId)
 		// A single upsert would check the constraints on the defaults row before it sees the stored one.
-		if err := q.EnsureStarboardSettings(ctx, sqlc.EnsureStarboardSettingsParams{GuildID: int64(req.Settings.GuildId), Now: now}); err != nil {
+		created, err := createConfig(ctx, q, guildID, now)
+		if err != nil {
 			return err
 		}
-		_, err := q.UpdateStarboardSettings(ctx, settingsParams(merged, set, now))
+		if !created {
+			if err := q.TouchStarboardSettings(ctx, sqlc.TouchStarboardSettingsParams{GuildID: guildID, Now: now}); err != nil {
+				return err
+			}
+		}
+		_, err = q.UpdateStarboardSettings(ctx, settingsParams(merged, set, now))
 		return err
 	})
 	if err != nil {

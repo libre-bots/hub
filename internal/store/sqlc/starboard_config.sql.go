@@ -47,21 +47,6 @@ func (q *Queries) DeleteStarboardTiers(ctx context.Context, arg DeleteStarboardT
 	return err
 }
 
-const ensureStarboardSettings = `-- name: EnsureStarboardSettings :exec
-INSERT INTO starboard_settings (guild_id, updated_at) VALUES ($1, $2)
-ON CONFLICT (guild_id) DO UPDATE SET updated_at = EXCLUDED.updated_at
-`
-
-type EnsureStarboardSettingsParams struct {
-	GuildID int64
-	Now     time.Time
-}
-
-func (q *Queries) EnsureStarboardSettings(ctx context.Context, arg EnsureStarboardSettingsParams) error {
-	_, err := q.db.Exec(ctx, ensureStarboardSettings, arg.GuildID, arg.Now)
-	return err
-}
-
 const getStarboardSettings = `-- name: GetStarboardSettings :one
 SELECT guild_id, enabled, channel_id, required, remove_at, self_stars, filter_bots, react_on_post, sync_edits, sync_deletes, on_post_deleted, name_style, mention_author, show_avatar, show_reply, reupload_attachments, jump_link, links_as_text, post_style, max_content, max_images, max_embeds, updated_at FROM starboard_settings WHERE guild_id = $1
 `
@@ -95,6 +80,24 @@ func (q *Queries) GetStarboardSettings(ctx context.Context, guildID int64) (Star
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const insertStarboardDefaults = `-- name: InsertStarboardDefaults :execrows
+INSERT INTO starboard_settings (guild_id, updated_at) VALUES ($1, $2)
+ON CONFLICT (guild_id) DO NOTHING
+`
+
+type InsertStarboardDefaultsParams struct {
+	GuildID int64
+	Now     time.Time
+}
+
+func (q *Queries) InsertStarboardDefaults(ctx context.Context, arg InsertStarboardDefaultsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertStarboardDefaults, arg.GuildID, arg.Now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const insertStarboardEmoji = `-- name: InsertStarboardEmoji :exec
@@ -370,6 +373,20 @@ func (q *Queries) ListStarboardTiersOnShards(ctx context.Context, arg ListStarbo
 		return nil, err
 	}
 	return items, nil
+}
+
+const touchStarboardSettings = `-- name: TouchStarboardSettings :exec
+UPDATE starboard_settings SET updated_at = $1 WHERE guild_id = $2
+`
+
+type TouchStarboardSettingsParams struct {
+	Now     time.Time
+	GuildID int64
+}
+
+func (q *Queries) TouchStarboardSettings(ctx context.Context, arg TouchStarboardSettingsParams) error {
+	_, err := q.db.Exec(ctx, touchStarboardSettings, arg.Now, arg.GuildID)
+	return err
 }
 
 const updateStarboardSettings = `-- name: UpdateStarboardSettings :one

@@ -63,3 +63,22 @@ func custom(id uint64) *starboardv1.Emoji {
 func up(e *starboardv1.Emoji) *starboardv1.BoardEmoji {
 	return &starboardv1.BoardEmoji{Emoji: e, Kind: starboardv1.EmojiKind_EMOJI_KIND_UP}
 }
+
+func defaultConfig(guild uint64) *starboardv1.Config {
+	return &starboardv1.Config{
+		Settings: &starboardv1.Settings{
+			GuildId: guild, Required: 3,
+			ReactOnPost:   starboardv1.ReactOnPost_REACT_ON_POST_UPVOTE,
+			SyncEdits:     true,
+			SyncDeletes:   true,
+			OnPostDeleted: starboardv1.OnPostDeleted_ON_POST_DELETED_FREEZE,
+			NameStyle:     starboardv1.NameStyle_NAME_STYLE_DISPLAY_NAME,
+			ShowAvatar:    true,
+			ShowReply:     true,
+			JumpLink:      starboardv1.JumpLink_JUMP_LINK_MENTION,
+			PostStyle:     starboardv1.PostStyle_POST_STYLE_COPY,
+			MaxContent:    1000, MaxImages: 4, MaxEmbeds: 4,
+		},
+		Emojis: []*starboardv1.BoardEmoji{up(unicode("⭐"))},
+	}
+}

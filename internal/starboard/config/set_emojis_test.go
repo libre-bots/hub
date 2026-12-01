@@ -61,3 +61,12 @@ func TestEmojisAreValidatedAndLimited(t *testing.T) {
 	}
 	require.NotNil(t, resp.Config.Settings)
 }
+
+func TestSetEmojisOnAFreshGuildKeepsOnlyTheEmojisSent(t *testing.T) {
+	c, _ := setup(t)
+	resp, err := c.SetEmojis(context.Background(), &starboardv1.SetEmojisRequest{GuildId: gid(3), Emojis: []*starboardv1.BoardEmoji{up(unicode("👍"))}})
+	require.NoError(t, err)
+	want := defaultConfig(gid(3))
+	want.Emojis = []*starboardv1.BoardEmoji{up(unicode("👍"))}
+	require.True(t, proto.Equal(want, resp.Config), resp.Config)
+}

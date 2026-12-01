@@ -242,6 +242,19 @@ func tierOf(threshold int32, unicode *string, customID *int64, color *int32) *st
 	return tier
 }
 
+func createConfig(ctx context.Context, q *sqlc.Queries, guildID int64, now time.Time) (bool, error) {
+	inserted, err := q.InsertStarboardDefaults(ctx, sqlc.InsertStarboardDefaultsParams{GuildID: guildID, Now: now})
+	if err != nil || inserted == 0 {
+		return false, err
+	}
+	star := "⭐"
+	err = q.InsertStarboardEmoji(ctx, sqlc.InsertStarboardEmojiParams{GuildID: guildID, Unicode: &star, Kind: sqlc.StarboardEmojiKindUp})
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 func (s *Service) loadConfig(ctx context.Context, guildID uint64) (*starboardv1.Config, error) {
 	var cfg *starboardv1.Config
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {

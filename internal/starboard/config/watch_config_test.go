@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 
 	hubv1 "github.com/libre-bots/hub/gen/librebots/hub/v1"
 	starboardv1 "github.com/libre-bots/hub/gen/librebots/starboard/v1"
@@ -42,8 +43,9 @@ func TestWatchSendsASnapshotOfItsShards(t *testing.T) {
 			require.EqualValues(t, 6, resp.Config.Tiers[0].Threshold)
 			require.EqualValues(t, 8, resp.Config.Tiers[1].Threshold)
 		} else {
-			require.Empty(t, resp.Config.Emojis)
-			require.Empty(t, resp.Config.Tiers)
+			want := defaultConfig(gid(n))
+			want.Settings.Required = 5
+			require.True(t, proto.Equal(want, resp.Config), resp.Config)
 		}
 	}
 	require.True(t, receiveConfig(t, stream).SnapshotDone)

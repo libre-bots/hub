@@ -36,12 +36,7 @@ func TestResetSettings(t *testing.T) {
 	require.Nil(t, resp.Config)
 	got, err := c.GetConfig(ctx, &starboardv1.GetConfigRequest{GuildId: gid(1)})
 	require.NoError(t, err)
-	require.Nil(t, got.Config)
-	_, err = c.SetTiers(ctx, &starboardv1.SetTiersRequest{GuildId: gid(1)})
-	require.NoError(t, err)
-	got, err = c.GetConfig(ctx, &starboardv1.GetConfigRequest{GuildId: gid(1)})
-	require.NoError(t, err)
-	require.Empty(t, got.Config.Emojis)
+	require.True(t, proto.Equal(defaultConfig(gid(1)), got.Config), got.Config)
 
 	_, err = c.SetTiers(ctx, &starboardv1.SetTiersRequest{GuildId: gid(1), Tiers: []*starboardv1.Tier{{Threshold: 4, Emoji: unicode("y")}}})
 	require.NoError(t, err)
@@ -70,20 +65,7 @@ func TestDefaultsMatchTheSchema(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, proto.Equal(resp.Config.Settings, reset.Config.Settings))
 
-	want := &starboardv1.Settings{
-		GuildId: gid(1), Required: 3,
-		ReactOnPost:   starboardv1.ReactOnPost_REACT_ON_POST_UPVOTE,
-		SyncEdits:     true,
-		SyncDeletes:   true,
-		OnPostDeleted: starboardv1.OnPostDeleted_ON_POST_DELETED_FREEZE,
-		NameStyle:     starboardv1.NameStyle_NAME_STYLE_DISPLAY_NAME,
-		ShowAvatar:    true,
-		ShowReply:     true,
-		JumpLink:      starboardv1.JumpLink_JUMP_LINK_MENTION,
-		PostStyle:     starboardv1.PostStyle_POST_STYLE_COPY,
-		MaxContent:    1000, MaxImages: 4, MaxEmbeds: 4,
-	}
-	require.True(t, proto.Equal(want, resp.Config.Settings), resp.Config.Settings)
+	require.True(t, proto.Equal(defaultConfig(gid(1)).Settings, resp.Config.Settings), resp.Config.Settings)
 }
 
 var allSettings = []string{

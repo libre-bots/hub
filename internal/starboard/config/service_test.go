@@ -55,11 +55,11 @@ func TestConfigWritesNeedARegisteredGuild(t *testing.T) {
 			_, err := hubv1.NewGuildServiceClient(env.Conn(t, "alpha")).GuildJoined(ctx, &hubv1.GuildJoinedRequest{GuildId: guild})
 			require.NoError(t, err)
 			requireNotRegistered(t, tt.write(guild))
-			resp, err := c.GetConfig(ctx, &starboardv1.GetConfigRequest{GuildId: guild})
-			require.NoError(t, err)
-			require.Nil(t, resp.Config)
 
 			join(t, env, guild)
+			resp, err := c.GetConfig(ctx, &starboardv1.GetConfigRequest{GuildId: guild})
+			require.NoError(t, err)
+			require.True(t, proto.Equal(defaultConfig(guild), resp.Config), resp.Config)
 			require.NoError(t, tt.write(guild))
 
 			_, err = hubv1.NewGuildServiceClient(env.Conn(t, starboard.Bot)).GuildLeft(ctx, &hubv1.GuildLeftRequest{GuildId: guild})
@@ -140,7 +140,15 @@ func TestWritesNotify(t *testing.T) {
 	expect(func() error {
 		_, err := c.ResetSettings(ctx, &starboardv1.ResetSettingsRequest{GuildId: gid(1)})
 		return err
-	}, func() bool { return current() == nil })
+	}, func() bool {
+		var exists bool
+		require.NoError(t, env.Pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM starboard_settings WHERE guild_id = $1)`, int64(gid(1))).Scan(&exists))
+		return !exists
+	})
+	expect(func() error {
+		_, err := c.GetConfig(ctx, &starboardv1.GetConfigRequest{GuildId: gid(1)})
+		return err
+	}, func() bool { return len(current().Emojis) == 1 })
 }
 
 func requireNotRegistered(t *testing.T, err error) {

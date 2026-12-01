@@ -142,7 +142,8 @@ func TestServeRegistersTheStarboardService(t *testing.T) {
 
 	ctx := metadata.AppendToOutgoingContext(t.Context(), "authorization", "Bearer starboard-token")
 	_, err := client.GetConfig(ctx, request)
-	require.NoError(t, err)
+	assert.Equal(t, codes.NotFound, status.Code(err))
+	assert.Equal(t, hubv1.Reason_REASON_GUILD_NOT_REGISTERED, server.ReasonOf(err))
 
 	ctx = metadata.AppendToOutgoingContext(t.Context(), "authorization", "Bearer dev-token")
 	_, err = client.GetConfig(ctx, request)
