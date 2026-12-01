@@ -23,6 +23,7 @@ func TestFirstUpdateCreatesTheDefaults(t *testing.T) {
 	require.Nil(t, s.RemoveAt)
 	require.Equal(t, starboardv1.OnPostDeleted_ON_POST_DELETED_FREEZE, s.OnPostDeleted)
 	require.Equal(t, starboardv1.PostStyle_POST_STYLE_COPY, s.PostStyle)
+	require.Equal(t, starboardv1.JumpLink_JUMP_LINK_MENTION, s.JumpLink)
 	require.Equal(t, gid(9), s.ChannelId)
 }
 

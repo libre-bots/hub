@@ -118,7 +118,7 @@ func defaultSettings(guildID uint64) *starboardv1.Settings {
 		NameStyle:     starboardv1.NameStyle_NAME_STYLE_DISPLAY_NAME,
 		ShowAvatar:    true,
 		ShowReply:     true,
-		JumpLink:      starboardv1.JumpLink_JUMP_LINK_BUTTON,
+		JumpLink:      starboardv1.JumpLink_JUMP_LINK_MENTION,
 		PostStyle:     starboardv1.PostStyle_POST_STYLE_COPY,
 		MaxContent:    1000,
 		MaxImages:     4,
