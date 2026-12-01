@@ -375,7 +375,17 @@ func (q *Queries) ListStarboardTiersOnShards(ctx context.Context, arg ListStarbo
 	return items, nil
 }
 
-const touchStarboardSettings = `-- name: TouchStarboardSettings :execrows
+const lockStarboardConfig = `-- name: LockStarboardConfig :exec
+SELECT pg_advisory_xact_lock($1::bigint)
+`
+
+// Creating and deleting a config both take this lock first, so a delete never removes half of a config being created.
+func (q *Queries) LockStarboardConfig(ctx context.Context, guildID int64) error {
+	_, err := q.db.Exec(ctx, lockStarboardConfig, guildID)
+	return err
+}
+
+const touchStarboardSettings = `-- name: TouchStarboardSettings :exec
 UPDATE starboard_settings SET updated_at = $1 WHERE guild_id = $2
 `
 
@@ -384,12 +394,9 @@ type TouchStarboardSettingsParams struct {
 	GuildID int64
 }
 
-func (q *Queries) TouchStarboardSettings(ctx context.Context, arg TouchStarboardSettingsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, touchStarboardSettings, arg.Now, arg.GuildID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) TouchStarboardSettings(ctx context.Context, arg TouchStarboardSettingsParams) error {
+	_, err := q.db.Exec(ctx, touchStarboardSettings, arg.Now, arg.GuildID)
+	return err
 }
 
 const updateStarboardSettings = `-- name: UpdateStarboardSettings :one

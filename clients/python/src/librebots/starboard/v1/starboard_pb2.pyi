@@ -421,7 +421,7 @@ class Config(_message.Message):
 
     @_builtins.property
     def emojis(self) -> _containers.RepeatedCompositeFieldContainer[Global___BoardEmoji]:
-        """The board emojis in order; empty only when the guild removed them all."""
+        """The board emojis in order; empty when no emojis are stored."""
 
     @_builtins.property
     def tiers(self) -> _containers.RepeatedCompositeFieldContainer[Global___Tier]:

@@ -9,6 +9,7 @@ import (
 
 	hubv1 "github.com/libre-bots/hub/gen/librebots/hub/v1"
 	starboardv1 "github.com/libre-bots/hub/gen/librebots/starboard/v1"
+	"github.com/libre-bots/hub/internal/store/sqlc"
 )
 
 func TestResetSettings(t *testing.T) {
@@ -51,6 +52,31 @@ func TestResetSettings(t *testing.T) {
 	resp, err = c.ResetSettings(ctx, &starboardv1.ResetSettingsRequest{GuildId: gid(2), Fields: []string{"required"}})
 	require.NoError(t, err)
 	require.Nil(t, resp.Config)
+}
+
+func TestAWholeResetWaitsForAConfigBeingCreated(t *testing.T) {
+	c, env := setup(t)
+	ctx := context.Background()
+	creation := holdConfigLock(t, env, gid(1))
+	q := sqlc.New(creation)
+	_, err := q.InsertStarboardDefaults(ctx, sqlc.InsertStarboardDefaultsParams{GuildID: int64(gid(1)), Now: env.Clock.Now()})
+	require.NoError(t, err)
+
+	reset := make(chan error, 1)
+	go func() {
+		_, err := c.ResetSettings(ctx, &starboardv1.ResetSettingsRequest{GuildId: gid(1)})
+		reset <- err
+	}()
+	waitForConfigLockWaiters(t, env, 1)
+	star := "⭐"
+	err = q.InsertStarboardEmoji(ctx, sqlc.InsertStarboardEmojiParams{GuildID: int64(gid(1)), Unicode: &star, Kind: sqlc.StarboardEmojiKindUp})
+	require.NoError(t, err)
+	require.NoError(t, creation.Commit(ctx))
+
+	require.NoError(t, <-reset)
+	settings, emojis := storedConfig(t, env, gid(1))
+	require.Zero(t, settings)
+	require.Empty(t, emojis)
 }
 
 func TestDefaultsMatchTheSchema(t *testing.T) {

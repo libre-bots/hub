@@ -54,11 +54,15 @@ RETURNING s.*;
 -- name: GetStarboardSettings :one
 SELECT * FROM starboard_settings WHERE guild_id = sqlc.arg(guild_id);
 
+-- name: LockStarboardConfig :exec
+-- Creating and deleting a config both take this lock first, so a delete never removes half of a config being created.
+SELECT pg_advisory_xact_lock(sqlc.arg(guild_id)::bigint);
+
 -- name: InsertStarboardDefaults :execrows
 INSERT INTO starboard_settings (guild_id, updated_at) VALUES (sqlc.arg(guild_id), sqlc.arg(now))
 ON CONFLICT (guild_id) DO NOTHING;
 
--- name: TouchStarboardSettings :execrows
+-- name: TouchStarboardSettings :exec
 UPDATE starboard_settings SET updated_at = sqlc.arg(now) WHERE guild_id = sqlc.arg(guild_id);
 
 -- name: DeleteStarboardSettings :exec

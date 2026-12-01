@@ -243,6 +243,9 @@ func tierOf(threshold int32, unicode *string, customID *int64, color *int32) *st
 }
 
 func createConfig(ctx context.Context, q *sqlc.Queries, guildID int64, now time.Time) (bool, error) {
+	if err := q.LockStarboardConfig(ctx, guildID); err != nil {
+		return false, err
+	}
 	inserted, err := q.InsertStarboardDefaults(ctx, sqlc.InsertStarboardDefaultsParams{GuildID: guildID, Now: now})
 	if err != nil || inserted == 0 {
 		return false, err
@@ -256,17 +259,11 @@ func createConfig(ctx context.Context, q *sqlc.Queries, guildID int64, now time.
 }
 
 func ensureConfig(ctx context.Context, q *sqlc.Queries, guildID int64, now time.Time) error {
-	for {
-		created, err := createConfig(ctx, q, guildID, now)
-		if err != nil || created {
-			return err
-		}
-		// DO NOTHING takes no lock, so a reset may delete the row before the touch; the next insert recreates it.
-		touched, err := q.TouchStarboardSettings(ctx, sqlc.TouchStarboardSettingsParams{GuildID: guildID, Now: now})
-		if err != nil || touched > 0 {
-			return err
-		}
+	created, err := createConfig(ctx, q, guildID, now)
+	if err != nil || created {
+		return err
 	}
+	return q.TouchStarboardSettings(ctx, sqlc.TouchStarboardSettingsParams{GuildID: guildID, Now: now})
 }
 
 func (s *Service) loadConfig(ctx context.Context, guildID uint64) (*starboardv1.Config, error) {

@@ -3,7 +3,9 @@ package config_test
 import (
 	"context"
 	"testing"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -13,6 +15,7 @@ import (
 	starboardv1 "github.com/libre-bots/hub/gen/librebots/starboard/v1"
 	"github.com/libre-bots/hub/internal/server"
 	"github.com/libre-bots/hub/internal/starboard"
+	"github.com/libre-bots/hub/internal/store/sqlc"
 	"github.com/libre-bots/hub/internal/testkit"
 )
 
@@ -81,4 +84,35 @@ func defaultConfig(guild uint64) *starboardv1.Config {
 		},
 		Emojis: []*starboardv1.BoardEmoji{up(unicode("⭐"))},
 	}
+}
+
+func holdConfigLock(t *testing.T, env *testkit.Env, guild uint64) pgx.Tx {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := env.Pool.Begin(ctx)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tx.Rollback(ctx) })
+	require.NoError(t, sqlc.New(tx).LockStarboardConfig(ctx, int64(guild)))
+	return tx
+}
+
+func waitForConfigLockWaiters(t *testing.T, env *testkit.Env, n int) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		var waiting int
+		err := env.Pool.QueryRow(context.Background(), `SELECT count(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock' AND wait_event = 'advisory'
+				AND query LIKE '%LockStarboardConfig%'`).Scan(&waiting)
+		return err == nil && waiting == n
+	}, 10*time.Second, 10*time.Millisecond)
+}
+
+func storedConfig(t *testing.T, env *testkit.Env, guild uint64) (settings int, emojis []string) {
+	t.Helper()
+	err := env.Pool.QueryRow(context.Background(), `SELECT
+		(SELECT count(*) FROM starboard_settings WHERE guild_id = $1),
+		ARRAY(SELECT coalesce(unicode, custom_id::text) FROM starboard_emojis WHERE guild_id = $1 ORDER BY scope, position)`,
+		int64(guild)).Scan(&settings, &emojis)
+	require.NoError(t, err)
+	return settings, emojis
 }

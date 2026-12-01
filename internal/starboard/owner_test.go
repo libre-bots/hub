@@ -14,6 +14,7 @@ import (
 	starboardv1 "github.com/libre-bots/hub/gen/librebots/starboard/v1"
 	"github.com/libre-bots/hub/internal/hub/privacy"
 	"github.com/libre-bots/hub/internal/starboard"
+	"github.com/libre-bots/hub/internal/store/sqlc"
 	"github.com/libre-bots/hub/internal/testkit"
 )
 
@@ -252,6 +253,44 @@ func TestDeletingAGuildEndsItsConfigInTheWatch(t *testing.T) {
 	resp := receiveConfig(t, stream)
 	require.Nil(t, resp.Config)
 	require.Equal(t, gid(1), resp.RemovedGuildId)
+}
+
+func TestDeletingAGuildWaitsForAConfigBeingCreated(t *testing.T) {
+	_, _, env := setup(t)
+	p := privacyClient(t, env)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	creation, err := env.Pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = creation.Rollback(ctx) }()
+	q := sqlc.New(creation)
+	require.NoError(t, q.LockStarboardConfig(ctx, testGuild))
+	_, err = q.InsertStarboardDefaults(ctx, sqlc.InsertStarboardDefaultsParams{GuildID: testGuild, Now: env.Clock.Now()})
+	require.NoError(t, err)
+
+	deleted := make(chan *hubv1.DeleteGuildDataResponse, 1)
+	go func() {
+		resp, err := p.DeleteGuildData(ctx, &hubv1.DeleteGuildDataRequest{GuildId: testGuild})
+		assert.NoError(t, err)
+		deleted <- resp
+	}()
+	require.Eventually(t, func() bool {
+		var waiting bool
+		err := env.Pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock' AND wait_event = 'advisory'
+				AND query LIKE '%LockStarboardConfig%')`).Scan(&waiting)
+		return err == nil && waiting
+	}, 10*time.Second, 10*time.Millisecond)
+	star := "⭐"
+	err = q.InsertStarboardEmoji(ctx, sqlc.InsertStarboardEmojiParams{GuildID: testGuild, Unicode: &star, Kind: sqlc.StarboardEmojiKindUp})
+	require.NoError(t, err)
+	require.NoError(t, creation.Commit(ctx))
+
+	resp := <-deleted
+	require.NotNil(t, resp)
+	require.Equal(t, map[string]uint64{"starboard-settings": 1, "starboard-emojis": 1}, categories(resp.Deleted))
+	require.Zero(t, rowCount(t, env, "starboard_settings", testGuild))
+	require.Zero(t, rowCount(t, env, "starboard_emojis", testGuild))
 }
 
 func TestDeletingAGuildRemovesFlagsWrittenWhileItWaits(t *testing.T) {

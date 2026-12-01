@@ -23,6 +23,9 @@ func (s *Service) ResetSettings(ctx context.Context, req *starboardv1.ResetSetti
 		err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 			q := sqlc.New(tx)
 			guildID, scope := int64(req.GuildId), int64(req.Scope)
+			if err := q.LockStarboardConfig(ctx, guildID); err != nil {
+				return err
+			}
 			if err := q.DeleteStarboardSettings(ctx, guildID); err != nil {
 				return err
 			}

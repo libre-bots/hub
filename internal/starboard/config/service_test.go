@@ -96,12 +96,11 @@ func TestAWriteRacingAWholeResetLeavesAUsableConfig(t *testing.T) {
 			_, err := c.GetConfig(ctx, &starboardv1.GetConfigRequest{GuildId: guild})
 			require.NoError(t, err)
 
-			// The lock lets the write's insert see the row but holds its touch until the reset commits.
-			reset, err := env.Pool.Begin(ctx)
-			require.NoError(t, err)
-			defer func() { _ = reset.Rollback(ctx) }()
-			_, err = reset.Exec(ctx, `SELECT 1 FROM starboard_settings WHERE guild_id = $1 FOR UPDATE`, int64(guild))
-			require.NoError(t, err)
+			reset := holdConfigLock(t, env, guild)
+			for _, table := range []string{"starboard_settings", "starboard_emojis", "starboard_tiers"} {
+				_, err := reset.Exec(ctx, `DELETE FROM `+table+` WHERE guild_id = $1`, int64(guild))
+				require.NoError(t, err)
+			}
 
 			type result struct {
 				cfg *starboardv1.Config
@@ -112,16 +111,7 @@ func TestAWriteRacingAWholeResetLeavesAUsableConfig(t *testing.T) {
 				cfg, err := tt.write(guild)
 				done <- result{cfg, err}
 			}()
-			require.Eventually(t, func() bool {
-				var waiting bool
-				err := env.Pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
-					WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%TouchStarboardSettings%')`).Scan(&waiting)
-				return err == nil && waiting
-			}, 10*time.Second, 10*time.Millisecond)
-			for _, table := range []string{"starboard_settings", "starboard_emojis", "starboard_tiers"} {
-				_, err := reset.Exec(ctx, `DELETE FROM `+table+` WHERE guild_id = $1`, int64(guild))
-				require.NoError(t, err)
-			}
+			waitForConfigLockWaiters(t, env, 1)
 			require.NoError(t, reset.Commit(ctx))
 
 			res := <-done
