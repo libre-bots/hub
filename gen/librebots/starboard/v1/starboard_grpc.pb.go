@@ -340,6 +340,7 @@ const (
 	EntryService_MarkPostRemoved_FullMethodName    = "/librebots.starboard.v1.EntryService/MarkPostRemoved"
 	EntryService_TakePostsToDelete_FullMethodName  = "/librebots.starboard.v1.EntryService/TakePostsToDelete"
 	EntryService_ConfirmPostDeleted_FullMethodName = "/librebots.starboard.v1.EntryService/ConfirmPostDeleted"
+	EntryService_GetFigures_FullMethodName         = "/librebots.starboard.v1.EntryService/GetFigures"
 )
 
 // EntryServiceClient is the client API for EntryService service.
@@ -363,6 +364,8 @@ type EntryServiceClient interface {
 	TakePostsToDelete(ctx context.Context, in *TakePostsToDeleteRequest, opts ...grpc.CallOption) (*TakePostsToDeleteResponse, error)
 	// Removes a message from the posts to delete; it succeeds when the message is not listed. The bot calls it for a message it deleted and for one Discord no longer knows, but not for one Discord refuses to delete, which TakePostsToDelete returns again an hour later.
 	ConfirmPostDeleted(ctx context.Context, in *ConfirmPostDeletedRequest, opts ...grpc.CallOption) (*ConfirmPostDeletedResponse, error)
+	// Returns the bot's figures across all guilds it is in, for its status; a board that is not enabled counts nothing. Changes nothing.
+	GetFigures(ctx context.Context, in *GetFiguresRequest, opts ...grpc.CallOption) (*GetFiguresResponse, error)
 }
 
 type entryServiceClient struct {
@@ -443,6 +446,16 @@ func (c *entryServiceClient) ConfirmPostDeleted(ctx context.Context, in *Confirm
 	return out, nil
 }
 
+func (c *entryServiceClient) GetFigures(ctx context.Context, in *GetFiguresRequest, opts ...grpc.CallOption) (*GetFiguresResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetFiguresResponse)
+	err := c.cc.Invoke(ctx, EntryService_GetFigures_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // EntryServiceServer is the server API for EntryService service.
 // All implementations must embed UnimplementedEntryServiceServer
 // for forward compatibility.
@@ -464,6 +477,8 @@ type EntryServiceServer interface {
 	TakePostsToDelete(context.Context, *TakePostsToDeleteRequest) (*TakePostsToDeleteResponse, error)
 	// Removes a message from the posts to delete; it succeeds when the message is not listed. The bot calls it for a message it deleted and for one Discord no longer knows, but not for one Discord refuses to delete, which TakePostsToDelete returns again an hour later.
 	ConfirmPostDeleted(context.Context, *ConfirmPostDeletedRequest) (*ConfirmPostDeletedResponse, error)
+	// Returns the bot's figures across all guilds it is in, for its status; a board that is not enabled counts nothing. Changes nothing.
+	GetFigures(context.Context, *GetFiguresRequest) (*GetFiguresResponse, error)
 	mustEmbedUnimplementedEntryServiceServer()
 }
 
@@ -494,6 +509,9 @@ func (UnimplementedEntryServiceServer) TakePostsToDelete(context.Context, *TakeP
 }
 func (UnimplementedEntryServiceServer) ConfirmPostDeleted(context.Context, *ConfirmPostDeletedRequest) (*ConfirmPostDeletedResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ConfirmPostDeleted not implemented")
+}
+func (UnimplementedEntryServiceServer) GetFigures(context.Context, *GetFiguresRequest) (*GetFiguresResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetFigures not implemented")
 }
 func (UnimplementedEntryServiceServer) mustEmbedUnimplementedEntryServiceServer() {}
 func (UnimplementedEntryServiceServer) testEmbeddedByValue()                      {}
@@ -642,6 +660,24 @@ func _EntryService_ConfirmPostDeleted_Handler(srv interface{}, ctx context.Conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _EntryService_GetFigures_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetFiguresRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(EntryServiceServer).GetFigures(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: EntryService_GetFigures_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(EntryServiceServer).GetFigures(ctx, req.(*GetFiguresRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // EntryService_ServiceDesc is the grpc.ServiceDesc for EntryService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -676,6 +712,10 @@ var EntryService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ConfirmPostDeleted",
 			Handler:    _EntryService_ConfirmPostDeleted_Handler,
+		},
+		{
+			MethodName: "GetFigures",
+			Handler:    _EntryService_GetFigures_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

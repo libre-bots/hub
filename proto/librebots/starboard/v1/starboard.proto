@@ -39,6 +39,8 @@ service EntryService {
   rpc TakePostsToDelete(TakePostsToDeleteRequest) returns (TakePostsToDeleteResponse);
   // Removes a message from the posts to delete; it succeeds when the message is not listed. The bot calls it for a message it deleted and for one Discord no longer knows, but not for one Discord refuses to delete, which TakePostsToDelete returns again an hour later.
   rpc ConfirmPostDeleted(ConfirmPostDeletedRequest) returns (ConfirmPostDeletedResponse);
+  // Returns the bot's figures across all guilds it is in, for its status; a board that is not enabled counts nothing. Changes nothing.
+  rpc GetFigures(GetFiguresRequest) returns (GetFiguresResponse);
 }
 
 // Whether the bot reacts on its own post.
@@ -441,3 +443,13 @@ message ConfirmPostDeletedRequest {
   uint64 message_id = 2;
 }
 message ConfirmPostDeletedResponse {}
+
+message GetFiguresRequest {}
+message GetFiguresResponse {
+  // Messages that have a post on a board now.
+  uint64 posts = 1;
+  // The upvotes of those messages added up.
+  uint64 stars = 2;
+  // Guilds the bot is in whose starboard is enabled and has a board channel.
+  uint64 boards = 3;
+}

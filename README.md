@@ -122,6 +122,7 @@ answer only the bot named `starboard` in `HUB_BOT_TOKENS`. Other bots get `PERMI
 - `MarkPostRemoved`: records that someone deleted a post or its count message by hand, and applies `on_post_deleted`.
 - `TakePostsToDelete`: hands the bot the messages of posts it still has to delete, each at most once an hour.
 - `ConfirmPostDeleted`: tells the hub that such a message is gone, deleted by the bot or unknown to Discord.
+- `GetFigures`: counts the bot's posts, their upvotes and its enabled boards across all guilds it is in, for its status.
 
 `GetConfig`, `UpdateSettings`, `SetEmojis` and `SetTiers` need a guild the bot has reported as joined and has not left,
 and so does `ReportStars` when a message gets its entry. For any other guild they answer `NOT_FOUND`, so configs and

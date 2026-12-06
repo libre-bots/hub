@@ -215,3 +215,29 @@ func take(t *testing.T, c starboardv1.EntryServiceClient, set *hubv1.ShardSet) [
 	require.NoError(t, err)
 	return resp.Posts
 }
+
+func setBoard(t *testing.T, env *testkit.Env, guild uint64, enabled bool, channel *int64) {
+	t.Helper()
+	_, err := env.Pool.Exec(context.Background(), `
+		INSERT INTO starboard_settings (guild_id, enabled, channel_id, updated_at) VALUES ($1, $2, $3, $4)`,
+		int64(guild), enabled, channel, env.Clock.Now())
+	require.NoError(t, err)
+}
+
+func insertPosted(t *testing.T, env *testkit.Env, guild, message uint64, upvotes int32) {
+	t.Helper()
+	_, err := env.Pool.Exec(context.Background(), `
+		INSERT INTO starboard_entries (guild_id, message_id, channel_id, author_id, upvotes, board_channel_id,
+			post_channel_id, post_message_id, state, first_posted_at, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $6, $7, 'posted', $8, $8, $8)`,
+		int64(guild), int64(message), int64(testChannel), int64(testAuthor), upvotes, int64(testBoard), int64(postOf(message).MessageId),
+		env.Clock.Now())
+	require.NoError(t, err)
+}
+
+func figures(t *testing.T, c starboardv1.EntryServiceClient) *starboardv1.GetFiguresResponse {
+	t.Helper()
+	resp, err := c.GetFigures(context.Background(), &starboardv1.GetFiguresRequest{})
+	require.NoError(t, err)
+	return resp
+}

@@ -370,6 +370,11 @@ class EntryServiceStub:
                 request_serializer=librebots_dot_starboard_dot_v1_dot_starboard__pb2.ConfirmPostDeletedRequest.SerializeToString,
                 response_deserializer=librebots_dot_starboard_dot_v1_dot_starboard__pb2.ConfirmPostDeletedResponse.FromString,
                 _registered_method=True)
+        self.GetFigures = channel.unary_unary(
+                '/librebots.starboard.v1.EntryService/GetFigures',
+                request_serializer=librebots_dot_starboard_dot_v1_dot_starboard__pb2.GetFiguresRequest.SerializeToString,
+                response_deserializer=librebots_dot_starboard_dot_v1_dot_starboard__pb2.GetFiguresResponse.FromString,
+                _registered_method=True)
 
 
 class EntryServiceServicer:
@@ -426,6 +431,13 @@ class EntryServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def GetFigures(self, request, context):
+        """Returns the bot's figures across all guilds it is in, for its status; a board that is not enabled counts nothing. Changes nothing.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_EntryServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -463,6 +475,11 @@ def add_EntryServiceServicer_to_server(servicer, server):
                     servicer.ConfirmPostDeleted,
                     request_deserializer=librebots_dot_starboard_dot_v1_dot_starboard__pb2.ConfirmPostDeletedRequest.FromString,
                     response_serializer=librebots_dot_starboard_dot_v1_dot_starboard__pb2.ConfirmPostDeletedResponse.SerializeToString,
+            ),
+            'GetFigures': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetFigures,
+                    request_deserializer=librebots_dot_starboard_dot_v1_dot_starboard__pb2.GetFiguresRequest.FromString,
+                    response_serializer=librebots_dot_starboard_dot_v1_dot_starboard__pb2.GetFiguresResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -656,6 +673,33 @@ class EntryService:
             '/librebots.starboard.v1.EntryService/ConfirmPostDeleted',
             librebots_dot_starboard_dot_v1_dot_starboard__pb2.ConfirmPostDeletedRequest.SerializeToString,
             librebots_dot_starboard_dot_v1_dot_starboard__pb2.ConfirmPostDeletedResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetFigures(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/librebots.starboard.v1.EntryService/GetFigures',
+            librebots_dot_starboard_dot_v1_dot_starboard__pb2.GetFiguresRequest.SerializeToString,
+            librebots_dot_starboard_dot_v1_dot_starboard__pb2.GetFiguresResponse.FromString,
             options,
             channel_credentials,
             insecure,
