@@ -283,6 +283,34 @@ func (q *Queries) GetStarboardEntry(ctx context.Context, arg GetStarboardEntryPa
 	return i, err
 }
 
+const getStarboardFigures = `-- name: GetStarboardFigures :one
+WITH boards AS (
+    SELECT s.guild_id FROM starboard_settings s
+    JOIN guilds g ON g.bot = $1 AND g.guild_id = s.guild_id AND g.left_at IS NULL
+    WHERE s.enabled AND s.channel_id IS NOT NULL
+)
+SELECT
+    count(e.message_id)::bigint AS posts,
+    COALESCE(sum(e.upvotes), 0)::bigint AS stars,
+    (SELECT count(*) FROM boards)::bigint AS boards
+FROM boards b
+JOIN starboard_entries e ON e.guild_id = b.guild_id
+WHERE e.state = 'posted' AND e.post_message_id IS NOT NULL
+`
+
+type GetStarboardFiguresRow struct {
+	Posts  int64
+	Stars  int64
+	Boards int64
+}
+
+func (q *Queries) GetStarboardFigures(ctx context.Context, bot string) (GetStarboardFiguresRow, error) {
+	row := q.db.QueryRow(ctx, getStarboardFigures, bot)
+	var i GetStarboardFiguresRow
+	err := row.Scan(&i.Posts, &i.Stars, &i.Boards)
+	return i, err
+}
+
 const getStarboardMessageFlags = `-- name: GetStarboardMessageFlags :one
 SELECT guild_id, message_id, locked, frozen, trashed, forced, updated_at FROM starboard_message_flags
 WHERE guild_id = $1 AND message_id = $2

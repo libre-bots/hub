@@ -150,3 +150,17 @@ SELECT guild_id, channel_id, message_id FROM taken ORDER BY created_at, message_
 -- name: DeleteStarboardPostDeletion :exec
 DELETE FROM starboard_post_deletions
 WHERE guild_id = sqlc.arg(guild_id) AND message_id = sqlc.arg(message_id);
+
+-- name: GetStarboardFigures :one
+WITH boards AS (
+    SELECT s.guild_id FROM starboard_settings s
+    JOIN guilds g ON g.bot = sqlc.arg(bot) AND g.guild_id = s.guild_id AND g.left_at IS NULL
+    WHERE s.enabled AND s.channel_id IS NOT NULL
+)
+SELECT
+    count(e.message_id)::bigint AS posts,
+    COALESCE(sum(e.upvotes), 0)::bigint AS stars,
+    (SELECT count(*) FROM boards)::bigint AS boards
+FROM boards b
+JOIN starboard_entries e ON e.guild_id = b.guild_id
+WHERE e.state = 'posted' AND e.post_message_id IS NOT NULL;

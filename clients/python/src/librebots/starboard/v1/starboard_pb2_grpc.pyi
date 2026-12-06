@@ -106,6 +106,8 @@ class EntryServiceStub:
     """Returns up to 100 messages of posts the bot must delete, in the guilds on the shards that the bot is in; the bot calls again while it gets 100. A message handed out is not returned again for an hour, and one carried in the answer of another call counts as handed out at that moment. The bot confirms each one it deleted with ConfirmPostDeleted, and also one Discord no longer knows, which would otherwise come back every hour; it does not confirm one Discord refuses to delete, which comes back an hour later."""
     ConfirmPostDeleted: _aio.UnaryUnaryMultiCallable[_starboard_pb2.ConfirmPostDeletedRequest, _starboard_pb2.ConfirmPostDeletedResponse]
     """Removes a message from the posts to delete; it succeeds when the message is not listed. The bot calls it for a message it deleted and for one Discord no longer knows, but not for one Discord refuses to delete, which TakePostsToDelete returns again an hour later."""
+    GetFigures: _aio.UnaryUnaryMultiCallable[_starboard_pb2.GetFiguresRequest, _starboard_pb2.GetFiguresResponse]
+    """Returns the bot's figures across all guilds it is in, for its status; a board that is not enabled counts nothing. Changes nothing."""
 
 class EntryServiceServicer(metaclass=_abc_1.ABCMeta):
     """The starboard bot's entries, one per starred message. Only the bot named starboard in HUB_BOT_TOKENS may call it;
@@ -167,5 +169,13 @@ class EntryServiceServicer(metaclass=_abc_1.ABCMeta):
         context: _aio.ServicerContext[_starboard_pb2.ConfirmPostDeletedRequest, _abc.Awaitable[_starboard_pb2.ConfirmPostDeletedResponse]],
     ) -> _abc.Awaitable[_starboard_pb2.ConfirmPostDeletedResponse]:
         """Removes a message from the posts to delete; it succeeds when the message is not listed. The bot calls it for a message it deleted and for one Discord no longer knows, but not for one Discord refuses to delete, which TakePostsToDelete returns again an hour later."""
+
+    @_abc_1.abstractmethod
+    def GetFigures(
+        self,
+        request: _starboard_pb2.GetFiguresRequest,
+        context: _aio.ServicerContext[_starboard_pb2.GetFiguresRequest, _abc.Awaitable[_starboard_pb2.GetFiguresResponse]],
+    ) -> _abc.Awaitable[_starboard_pb2.GetFiguresResponse]:
+        """Returns the bot's figures across all guilds it is in, for its status; a board that is not enabled counts nothing. Changes nothing."""
 
 def add_EntryServiceServicer_to_server(servicer: EntryServiceServicer, server: _aio.Server) -> None: ...
