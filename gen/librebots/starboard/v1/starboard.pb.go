@@ -2767,6 +2767,7 @@ func (*ConfirmPostDeletedResponse) Descriptor() ([]byte, []int) {
 	return file_librebots_starboard_v1_starboard_proto_rawDescGZIP(), []int{34}
 }
 
+// Asks for the figures of the calling bot; it has no fields.
 type GetFiguresRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -2803,6 +2804,7 @@ func (*GetFiguresRequest) Descriptor() ([]byte, []int) {
 	return file_librebots_starboard_v1_starboard_proto_rawDescGZIP(), []int{35}
 }
 
+// The calling bot's figures; every count is 0 when none of its guilds has an enabled board.
 type GetFiguresResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Messages that have a post on a board now.

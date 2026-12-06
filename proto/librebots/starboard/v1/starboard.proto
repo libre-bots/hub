@@ -444,7 +444,9 @@ message ConfirmPostDeletedRequest {
 }
 message ConfirmPostDeletedResponse {}
 
+// Asks for the figures of the calling bot; it has no fields.
 message GetFiguresRequest {}
+// The calling bot's figures; every count is 0 when none of its guilds has an enabled board.
 message GetFiguresResponse {
   // Messages that have a post on a board now.
   uint64 posts = 1;

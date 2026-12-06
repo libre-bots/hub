@@ -1297,6 +1297,8 @@ Global___ConfirmPostDeletedResponse: _TypeAlias = ConfirmPostDeletedResponse  # 
 
 @_typing.final
 class GetFiguresRequest(_message.Message):
+    """Asks for the figures of the calling bot; it has no fields."""
+
     DESCRIPTOR: _descriptor.Descriptor
 
     def __init__(
@@ -1312,6 +1314,8 @@ Global___GetFiguresRequest: _TypeAlias = GetFiguresRequest  # noqa: Y015
 
 @_typing.final
 class GetFiguresResponse(_message.Message):
+    """The calling bot's figures; every count is 0 when none of its guilds has an enabled board."""
+
     DESCRIPTOR: _descriptor.Descriptor
 
     POSTS_FIELD_NUMBER: _builtins.int
