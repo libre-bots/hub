@@ -193,8 +193,9 @@ message stays longer than a day; messages queued when the hub stops stay in Post
 
 The listener cannot take over the hub: at most 32 deliveries are in progress at once and any beyond get 503 at once;
 a delivery may be at most 25 MiB, GitHub's own limit; the payloads being received may hold 100 MiB together, and a
-delivery that does not fit, small or large, waits up to 10 seconds (several may wait at once) and then gets 503; headers must
-arrive within 10 seconds and a whole request within a minute; the relay uses its own database pool of
+delivery that does not fit, small or large, waits (several may wait at once), goes on as soon as there is room and
+gets 503 if there is none within 10 seconds; headers must arrive within 10 seconds and a whole request within a
+minute; the relay uses its own database pool of
 `HUB_RELAY_WORKERS` + 4 connections.
 
 When the hub stops, the listener and the gRPC service share a 10-second deadline to finish the requests in progress;
