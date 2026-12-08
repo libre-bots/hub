@@ -1,8 +1,27 @@
 package render
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
-const shownCommits = 5
+const (
+	pushText        = "%s pushed %s to %s in %s"
+	pushForcedText  = "%s force-pushed %s to %s in %s"
+	pushCreatedText = "%s created the branch %s in %s"
+	pushDeletedText = "%s deleted the branch %s in %s"
+	pushMoreText    = "+ %d more"
+	pushCompareText = "Compare changes"
+
+	shownCommits = 5
+)
+
+func commitCount(n int) string {
+	if n == 1 {
+		return "a commit"
+	}
+	return fmt.Sprintf("%d commits", n)
+}
 
 type pushEvent struct {
 	Ref        string     `json:"ref"`
@@ -37,29 +56,24 @@ func (e *pushEvent) Facts() Facts {
 	}
 }
 
-func (e *pushEvent) Render(t *Texts) Message {
+func (e *pushEvent) Render() Message {
 	branch, _ := strings.CutPrefix(e.Ref, "refs/heads/")
-	args := map[string]any{
-		"user":   bold(e.Sender.Login),
-		"branch": code(branch),
-		"repo":   link(e.Repository.FullName, e.Repository.HTMLURL),
-		"count":  len(e.Commits),
-	}
+	user, repo := bold(e.Sender.Login), link(e.Repository.FullName, e.Repository.HTMLURL)
 	var header string
 	switch {
 	case e.Deleted:
-		return message(t.Text("github-push-deleted", args), "", t.Text("github-open", nil), e.Repository.HTMLURL)
+		return message(fmt.Sprintf(pushDeletedText, user, code(branch), repo), "", openOnGitHub, e.Repository.HTMLURL)
 	case e.Created && len(e.Commits) == 0:
-		return message(t.Text("github-push-created", args), "", t.Text("github-open", nil), e.Compare)
+		return message(fmt.Sprintf(pushCreatedText, user, code(branch), repo), "", openOnGitHub, e.Compare)
 	case e.Forced:
-		header = t.Text("github-push-forced", args)
+		header = fmt.Sprintf(pushForcedText, user, commitCount(len(e.Commits)), code(branch), repo)
 	default:
-		header = t.Text("github-push", args)
+		header = fmt.Sprintf(pushText, user, commitCount(len(e.Commits)), code(branch), repo)
 	}
 	var lines []string
 	for i, c := range e.Commits {
 		if i == shownCommits {
-			lines = append(lines, t.Text("github-push-more", map[string]any{"count": len(e.Commits) - shownCommits}))
+			lines = append(lines, fmt.Sprintf(pushMoreText, len(e.Commits)-shownCommits))
 			break
 		}
 		author := c.Author.Username
@@ -76,5 +90,5 @@ func (e *pushEvent) Render(t *Texts) Message {
 		}
 		lines = append(lines, line)
 	}
-	return message(header, strings.Join(lines, "\n"), t.Text("github-push-compare", nil), e.Compare)
+	return message(header, strings.Join(lines, "\n"), pushCompareText, e.Compare)
 }

@@ -8,6 +8,8 @@ import (
 	"unicode/utf8"
 )
 
+const openOnGitHub = "Open on GitHub"
+
 const (
 	accentColor   = 0xCEDA84
 	componentsV2  = 1 << 15
@@ -71,7 +73,7 @@ type Facts struct {
 // Event is a parsed GitHub event this version can render.
 type Event interface {
 	Facts() Facts
-	Render(t *Texts) Message
+	Render() Message
 }
 
 // Parse reads a GitHub event by its X-GitHub-Event name. It returns nil for events and actions it does not render.

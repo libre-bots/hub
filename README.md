@@ -90,7 +90,7 @@ the call then answers "unimplemented"; a method with the right name but other pa
 - `internal/tools`: the tools bot's services, one folder per service (`github`), its data owner, and in `relay` what
   the hub and `inbound` share: the filters, the encryption of tokens and secrets
 - `cmd/inbound` and `internal/inbound`: the `inbound` program; `internal/inbound/render` turns GitHub's events into
-  Discord messages, with its texts in `locales`
+  Discord messages, with the English texts of each event family at the top of its file
 - `internal/store`: the database access, its queries and the generated code for them
 - `internal/testkit`: helpers for the tests
 - `migrations`: the database schema
@@ -176,8 +176,8 @@ connections with their waiting messages and problems.
 
 `inbound` serves `POST /github/<connection id>` for GitHub and `GET /healthz` for the container. For each delivery it
 checks the signature with the connection's secret, drops a delivery it has seen in the last 24 hours, applies the
-filters, renders a Discord message in the guild's language and stores only that message in a queue in Postgres; it
-never stores GitHub's payload. Workers post the queued messages through the Discord webhooks, in order per connection.
+filters, renders a Discord message in English and stores only that message in a queue in Postgres; it never stores
+GitHub's payload. Workers post the queued messages through the Discord webhooks, in order per connection.
 A message Discord rate-limits waits as long as Discord says, one that fails with a server or network error is tried
 again after 5 seconds, then 10, 20 and so on up to 15 minutes, and one that cannot be posted within 24 hours is
 dropped. When Discord no longer knows a webhook, the connection is paused and the tools bot is told.

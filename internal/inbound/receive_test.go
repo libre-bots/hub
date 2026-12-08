@@ -46,16 +46,6 @@ func TestPingStoresTheTargetAndQueuesAMessage(t *testing.T) {
 	require.Equal(t, "Octocoders", *c.Target)
 }
 
-func TestMessagesUseTheGuildsLanguage(t *testing.T) {
-	f := setup(t)
-	f.join(t, testGuild, "de")
-	f.connect(t, "conn", 1, relay.DefaultFilters())
-
-	status, _ := f.deliver(t, "conn", delivery{event: "ping", id: "d-1", body: payload(t, "ping")})
-	require.Equal(t, http.StatusAccepted, status)
-	require.Contains(t, f.queued(t, "conn")[0].Message, "Verbunden mit ")
-}
-
 func TestSignaturesAreChecked(t *testing.T) {
 	f := setup(t)
 	f.connect(t, "conn", 1, relay.DefaultFilters())

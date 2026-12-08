@@ -104,7 +104,7 @@ func (q *Queries) DeleteOldGitHubDeliveries(ctx context.Context, before time.Tim
 }
 
 const getGitHubConnectionForDelivery = `-- name: GetGitHubConnectionForDelivery :one
-SELECT c.id, c.guild_id, c.secret, c.filters, c.status, g.locale
+SELECT c.id, c.secret, c.filters, c.status
 FROM tools_github_connections c
 JOIN guilds g ON g.bot = $1 AND g.guild_id = c.guild_id AND g.left_at IS NULL
 WHERE c.id = $2
@@ -117,11 +117,9 @@ type GetGitHubConnectionForDeliveryParams struct {
 
 type GetGitHubConnectionForDeliveryRow struct {
 	ID      string
-	GuildID int64
 	Secret  []byte
 	Filters []byte
 	Status  ToolsGithubStatus
-	Locale  string
 }
 
 func (q *Queries) GetGitHubConnectionForDelivery(ctx context.Context, arg GetGitHubConnectionForDeliveryParams) (GetGitHubConnectionForDeliveryRow, error) {
@@ -129,11 +127,9 @@ func (q *Queries) GetGitHubConnectionForDelivery(ctx context.Context, arg GetGit
 	var i GetGitHubConnectionForDeliveryRow
 	err := row.Scan(
 		&i.ID,
-		&i.GuildID,
 		&i.Secret,
 		&i.Filters,
 		&i.Status,
-		&i.Locale,
 	)
 	return i, err
 }

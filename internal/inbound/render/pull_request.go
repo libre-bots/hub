@@ -1,16 +1,25 @@
 package render
 
-import "strconv"
+import (
+	"fmt"
+	"strconv"
+)
 
 var pullRequestTexts = map[string]string{
-	"opened":             "github-pr-opened",
-	"closed":             "github-pr-closed",
-	"reopened":           "github-pr-reopened",
-	"edited":             "github-pr-edited",
-	"ready_for_review":   "github-pr-ready",
-	"converted_to_draft": "github-pr-draft",
-	"synchronize":        "github-pr-pushed",
+	"opened":             "%s opened the pull request %s in %s",
+	"closed":             "%s closed the pull request %s in %s",
+	"reopened":           "%s reopened the pull request %s in %s",
+	"edited":             "%s edited the pull request %s in %s",
+	"ready_for_review":   "%s marked the pull request %s in %s as ready for review",
+	"converted_to_draft": "%s turned the pull request %s in %s back into a draft",
+	"synchronize":        "%s pushed to the pull request %s in %s",
 }
+
+const (
+	pullRequestMergedText   = "%s merged the pull request %s in %s"
+	pullRequestBranchesText = "%s into %s"
+	pullRequestViewText     = "View pull request"
+)
 
 type pullRequestEvent struct {
 	Action      string `json:"action"`
@@ -48,23 +57,23 @@ func (e *pullRequestEvent) Facts() Facts {
 	}
 }
 
-func (e *pullRequestEvent) Render(t *Texts) Message {
+func (e *pullRequestEvent) Render() Message {
 	pr := e.PullRequest
-	id := pullRequestTexts[e.Action]
+	text := pullRequestTexts[e.Action]
 	if e.Action == "closed" && pr.Merged {
-		id = "github-pr-merged"
+		text = pullRequestMergedText
 	}
-	header := t.Text(id, map[string]any{
-		"user": bold(e.Sender.Login),
-		"pr":   link("#"+strconv.Itoa(pr.Number)+" "+cut(pr.Title, maxTitle), pr.HTMLURL),
-		"repo": link(e.Repository.FullName, e.Repository.HTMLURL),
-	})
+	header := fmt.Sprintf(text,
+		bold(e.Sender.Login),
+		link("#"+strconv.Itoa(pr.Number)+" "+cut(pr.Title, maxTitle), pr.HTMLURL),
+		link(e.Repository.FullName, e.Repository.HTMLURL),
+	)
 	var body string
 	if e.Action == "opened" {
-		body = t.Text("github-pr-branches", map[string]any{"head": code(pr.Head.Label), "base": code(pr.Base.Ref)})
+		body = fmt.Sprintf(pullRequestBranchesText, code(pr.Head.Label), code(pr.Base.Ref))
 		if text := excerpt(pr.Body); text != "" {
 			body += "\n" + text
 		}
 	}
-	return message(header, body, t.Text("github-pr-view", nil), pr.HTMLURL)
+	return message(header, body, pullRequestViewText, pr.HTMLURL)
 }

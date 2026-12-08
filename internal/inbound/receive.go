@@ -84,7 +84,6 @@ func (in *Inbound) receive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	texts := render.TextsFor(conn.Locale)
 	var (
 		message *render.Message
 		ping    *render.Ping
@@ -95,7 +94,7 @@ func (in *Inbound) receive(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "unreadable ping", http.StatusBadRequest)
 			return
 		}
-		rendered := p.Render(texts)
+		rendered := p.Render()
 		ping, message = &p, &rendered
 	} else {
 		parsed, err := render.Parse(event, body)
@@ -109,7 +108,7 @@ func (in *Inbound) receive(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if parsed != nil && passes(filters, event, parsed.Facts()) {
-			rendered := parsed.Render(texts)
+			rendered := parsed.Render()
 			message = &rendered
 		}
 	}

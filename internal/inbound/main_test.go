@@ -108,15 +108,15 @@ func setup(t *testing.T) *fixture {
 	server := httptest.NewServer(in.Handler())
 	t.Cleanup(server.Close)
 	f := &fixture{in: in, pool: pool, box: box, clock: clock, discord: discord, url: server.URL}
-	f.join(t, testGuild, "en-US")
+	f.join(t, testGuild)
 	return f
 }
 
-func (f *fixture) join(t *testing.T, guild int64, locale string) {
+func (f *fixture) join(t *testing.T, guild int64) {
 	t.Helper()
 	_, err := f.pool.Exec(context.Background(), `
-		INSERT INTO guilds (bot, guild_id, locale, member_count, counted_at, joined_at) VALUES ('tools', $1, $2, 1, $3, $3)
-		ON CONFLICT (bot, guild_id) DO UPDATE SET locale = $2, left_at = NULL`, guild, locale, f.clock.Now())
+		INSERT INTO guilds (bot, guild_id, locale, member_count, counted_at, joined_at) VALUES ('tools', $1, 'en-US', 1, $2, $2)
+		ON CONFLICT (bot, guild_id) DO UPDATE SET left_at = NULL`, guild, f.clock.Now())
 	require.NoError(t, err)
 }
 

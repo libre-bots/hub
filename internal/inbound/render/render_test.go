@@ -77,8 +77,6 @@ func show(t *testing.T, m render.Message) shown {
 	return out
 }
 
-func english() *render.Texts { return render.TextsFor("en-US") }
-
 const repo = "[Codertocat/Hello-World](https://github.com/Codertocat/Hello-World)"
 
 func TestPingFromARepository(t *testing.T) {
@@ -86,7 +84,7 @@ func TestPingFromARepository(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, render.Ping{Kind: "repository", Target: "Octocoders/Hello-World", URL: "https://github.com/Octocoders/Hello-World"}, p)
 
-	s := show(t, p.Render(english()))
+	s := show(t, p.Render())
 	require.Equal(t, []string{"Connected to [Octocoders/Hello-World](https://github.com/Octocoders/Hello-World). Its events will appear here."}, s.texts)
 	require.Equal(t, "Open on GitHub", s.label)
 	require.Equal(t, "https://github.com/Octocoders/Hello-World", s.url)
@@ -106,7 +104,7 @@ func TestPushListsItsCommits(t *testing.T) {
 	e := parse(t, "push", fixture(t, "push-with-new-branch"))
 	require.Equal(t, render.Facts{Branch: "master", DefaultBranch: "master", Repository: "Hello-World", Sender: "Codertocat"}, e.Facts())
 
-	s := show(t, e.Render(english()))
+	s := show(t, e.Render())
 	require.Equal(t, []string{
 		"**Codertocat** pushed a commit to `master` in " + repo,
 		"[6113728](https://github.com/Codertocat/Hello-World/commit/6113728f27ae82c7b1a177c8d03f9e96e0adf246) Initial commit · Codertocat",
@@ -131,7 +129,7 @@ func TestPushShowsTheFirstFiveCommits(t *testing.T) {
 		p["commits"] = commits
 		p["forced"] = true
 	})
-	s := show(t, parse(t, "push", payload).Render(english()))
+	s := show(t, parse(t, "push", payload).Render())
 	require.Equal(t, "**Codertocat** force-pushed 8 commits to `master` in "+repo, s.texts[0])
 	lines := strings.Split(s.texts[1], "\n")
 	require.Len(t, lines, 6)
@@ -149,7 +147,7 @@ func TestPushOfATagIsMarked(t *testing.T) {
 
 func TestPushThatDeletesABranch(t *testing.T) {
 	payload := changed(t, "push", func(p map[string]any) { p["ref"] = "refs/heads/old" })
-	s := show(t, parse(t, "push", payload).Render(english()))
+	s := show(t, parse(t, "push", payload).Render())
 	require.Equal(t, []string{"**Codertocat** deleted the branch `old` in " + repo}, s.texts)
 	require.Equal(t, "https://github.com/Codertocat/Hello-World", s.url)
 }
@@ -160,7 +158,7 @@ func TestPullRequestOpened(t *testing.T) {
 		Action: "opened", Branch: "master", Repository: "Hello-World", Labelled: true, Labels: []string{"bug"}, Sender: "Codertocat",
 	}, e.Facts())
 
-	s := show(t, e.Render(english()))
+	s := show(t, e.Render())
 	require.Equal(t, []string{
 		"**Codertocat** opened the pull request [#2 Update the README with new information.](https://github.com/Codertocat/Hello-World/pull/2) in " + repo,
 		"`Codertocat:changes` into `master`\nThis is a pretty simple change that we need to pull into master.",
@@ -170,22 +168,22 @@ func TestPullRequestOpened(t *testing.T) {
 }
 
 func TestPullRequestClosedOrMerged(t *testing.T) {
-	s := show(t, parse(t, "pull_request", fixture(t, "pull_request-closed")).Render(english()))
+	s := show(t, parse(t, "pull_request", fixture(t, "pull_request-closed")).Render())
 	require.Len(t, s.texts, 1)
 	require.True(t, strings.HasPrefix(s.texts[0], "**Codertocat** closed the pull request [#2 "), s.texts[0])
 
 	merged := changed(t, "pull_request-closed", func(p map[string]any) { p["pull_request"].(map[string]any)["merged"] = true })
-	s = show(t, parse(t, "pull_request", merged).Render(english()))
+	s = show(t, parse(t, "pull_request", merged).Render())
 	require.True(t, strings.HasPrefix(s.texts[0], "**Codertocat** merged the pull request [#2 "), s.texts[0])
 
-	s = show(t, parse(t, "pull_request", fixture(t, "pull_request-reopened")).Render(english()))
+	s = show(t, parse(t, "pull_request", fixture(t, "pull_request-reopened")).Render())
 	require.True(t, strings.HasPrefix(s.texts[0], "**Codertocat** reopened the pull request [#2 "), s.texts[0])
 }
 
 func TestIssues(t *testing.T) {
 	e := parse(t, "issues", fixture(t, "issues-opened"))
 	require.Equal(t, render.Facts{Action: "opened", Repository: "Hello-World", Labelled: true, Labels: []string{"bug"}, Sender: "Codertocat"}, e.Facts())
-	s := show(t, e.Render(english()))
+	s := show(t, e.Render())
 	require.Equal(t, []string{
 		"**Codertocat** opened the issue [#1 Spelling error in the README file](https://github.com/Codertocat/Hello-World/issues/1) in " + repo,
 		"It looks like you accidently spelled 'commit' with two 't's.",
@@ -196,19 +194,19 @@ func TestIssues(t *testing.T) {
 		p["action"] = "closed"
 		p["issue"].(map[string]any)["state_reason"] = "not_planned"
 	})
-	s = show(t, parse(t, "issues", closed).Render(english()))
+	s = show(t, parse(t, "issues", closed).Render())
 	require.Equal(t, []string{
 		"**Codertocat** closed the issue [#1 Spelling error in the README file](https://github.com/Codertocat/Hello-World/issues/1) in " + repo + " as not planned",
 	}, s.texts)
 
-	s = show(t, parse(t, "issues", fixture(t, "issues-reopened")).Render(english()))
+	s = show(t, parse(t, "issues", fixture(t, "issues-reopened")).Render())
 	require.True(t, strings.HasPrefix(s.texts[0], "**Codertocat** reopened the issue "), s.texts[0])
 }
 
 func TestReleasePublished(t *testing.T) {
 	e := parse(t, "release", fixture(t, "release-published"))
 	require.Equal(t, render.Facts{Action: "published", Repository: "Hello-World", Sender: "Codertocat"}, e.Facts())
-	s := show(t, e.Render(english()))
+	s := show(t, e.Render())
 	require.Equal(t, []string{
 		"**Codertocat** published the release [0.0.1](https://github.com/Codertocat/Hello-World/releases/tag/0.0.1) in " + repo,
 	}, s.texts)
@@ -218,7 +216,7 @@ func TestReleasePublished(t *testing.T) {
 		r := p["release"].(map[string]any)
 		r["prerelease"], r["name"], r["body"] = true, "First *preview*", "## Notes\n- one"
 	})
-	s = show(t, parse(t, "release", pre).Render(english()))
+	s = show(t, parse(t, "release", pre).Render())
 	require.Equal(t, []string{
 		"**Codertocat** published the pre-release [First \\*preview\\*](https://github.com/Codertocat/Hello-World/releases/tag/0.0.1) in " + repo,
 		"\\## Notes\n\\- one",
@@ -251,7 +249,7 @@ func TestUserTextIsEscapedAndCut(t *testing.T) {
 		issue["body"] = "<!-- template -->\n# Heading\n> quote\n" + strings.Repeat("word ", 400)
 		p["sender"].(map[string]any)["login"] = "under_score"
 	})
-	s := show(t, parse(t, "issues", payload).Render(english()))
+	s := show(t, parse(t, "issues", payload).Render())
 	header, body := s.texts[0], s.texts[1]
 	require.True(t, strings.HasPrefix(header, "**under\\_score** opened the issue [#1 \\*\\*bold\\*\\* \\<@123> @everyone \\[x\\]\\(https://evil.example\\) "), header)
 	require.Contains(t, header, "…](https://github.com/Codertocat/Hello-World/issues/1)")
@@ -265,7 +263,7 @@ func TestLinksAreOnlyGitHubsHTTPSURLs(t *testing.T) {
 	payload := changed(t, "issues-opened", func(p map[string]any) {
 		p["issue"].(map[string]any)["html_url"] = "javascript:alert(1)"
 	})
-	s := show(t, parse(t, "issues", payload).Render(english()))
+	s := show(t, parse(t, "issues", payload).Render())
 	require.Empty(t, s.url)
 	require.Contains(t, s.texts[0], "opened the issue #1 Spelling")
 }
@@ -273,7 +271,7 @@ func TestLinksAreOnlyGitHubsHTTPSURLs(t *testing.T) {
 func TestMessagesAreJSONForDiscord(t *testing.T) {
 	p, err := render.ParsePing(fixture(t, "ping"))
 	require.NoError(t, err)
-	encoded, err := json.Marshal(p.Render(english()))
+	encoded, err := json.Marshal(p.Render())
 	require.NoError(t, err)
 	require.Contains(t, string(encoded), `"allowed_mentions":{"parse":[]}`)
 	require.Contains(t, string(encoded), `"flags":32768`)
@@ -298,6 +296,6 @@ func TestMessagesStayWithinDiscordsTextLimit(t *testing.T) {
 		p["ref"] = "refs/heads/" + strings.Repeat("b", 300)
 		p["sender"].(map[string]any)["login"] = strings.Repeat("_", 1000)
 	})
-	s := show(t, parse(t, "push", payload).Render(english()))
+	s := show(t, parse(t, "push", payload).Render())
 	require.Len(t, s.texts, 2)
 }

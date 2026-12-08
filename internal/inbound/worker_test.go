@@ -289,7 +289,7 @@ func TestMessagesOfALeftGuildWait(t *testing.T) {
 	require.NoError(t, err)
 
 	require.False(t, f.deliverNext(t))
-	f.join(t, testGuild, "en-US")
+	f.join(t, testGuild)
 	require.True(t, f.deliverNext(t))
 }
 

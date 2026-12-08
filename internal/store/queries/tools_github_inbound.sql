@@ -1,5 +1,5 @@
 -- name: GetGitHubConnectionForDelivery :one
-SELECT c.id, c.guild_id, c.secret, c.filters, c.status, g.locale
+SELECT c.id, c.secret, c.filters, c.status
 FROM tools_github_connections c
 JOIN guilds g ON g.bot = sqlc.arg(bot) AND g.guild_id = c.guild_id AND g.left_at IS NULL
 WHERE c.id = sqlc.arg(id);

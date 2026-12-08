@@ -3,7 +3,10 @@ package render
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 )
+
+const pingText = "Connected to %s. Its events will appear here."
 
 // Ping is GitHub's first delivery to a new webhook; it names what the webhook belongs to.
 type Ping struct {
@@ -35,7 +38,6 @@ func ParsePing(payload []byte) (Ping, error) {
 	return Ping{}, errors.New("a ping from neither a repository nor an organization")
 }
 
-func (p Ping) Render(t *Texts) Message {
-	header := t.Text("github-ping", map[string]any{"target": link(p.Target, p.URL)})
-	return message(header, "", t.Text("github-open", nil), p.URL)
+func (p Ping) Render() Message {
+	return message(fmt.Sprintf(pingText, link(p.Target, p.URL)), "", openOnGitHub, p.URL)
 }
