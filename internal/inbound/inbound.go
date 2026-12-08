@@ -14,19 +14,23 @@ import (
 )
 
 const (
-	// MaxRequests is how many GitHub deliveries are handled at once; each may hold a 25 MiB body.
-	MaxRequests = 4
+	// RequestConnections is how many database connections the deliveries share, besides one per worker.
+	RequestConnections = 4
+
+	// bodyBudget bounds the memory that payloads being received may take together.
+	bodyBudget = 100 << 20
 
 	defaultDiscordURL = "https://discord.com/api/v10"
 	defaultPoll       = time.Second
 	requestTimeout    = 15 * time.Second
 )
 
-// queueWait is how long a delivery waits for one of the MaxRequests places before it is refused.
+// queueWait is how long a delivery waits for room in the body budget before it is refused.
 var queueWait = 10 * time.Second
 
 type Options struct {
-	// Pool should allow no more than Workers + MaxRequests connections, so the relay cannot starve the rest of the hub.
+	// Pool should allow no more than Workers + RequestConnections connections, so the relay cannot starve the rest of
+	// the hub.
 	Pool *pgxpool.Pool
 	// Box opens the webhook tokens and secrets the hub stored.
 	Box *relay.Box
@@ -48,9 +52,9 @@ type Options struct {
 }
 
 type Inbound struct {
-	o        Options
-	wake     chan struct{}
-	requests chan struct{}
+	o      Options
+	wake   chan struct{}
+	bodies *budget
 	// pausedUntil holds the end of a global rate limit in Unix nanoseconds.
 	pausedUntil atomic.Int64
 }
@@ -72,7 +76,7 @@ func New(o Options) *Inbound {
 		o.ProblemRecorded = func(context.Context, uint64) {}
 	}
 	o.Workers = max(o.Workers, 1)
-	return &Inbound{o: o, wake: make(chan struct{}, 1), requests: make(chan struct{}, MaxRequests)}
+	return &Inbound{o: o, wake: make(chan struct{}, 1), bodies: newBudget(bodyBudget)}
 }
 
 // Handler serves POST /github/{id} for GitHub and GET /healthz for the container's health check.

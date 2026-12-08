@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -196,21 +199,95 @@ func TestPayloadsAboveTheLimitAreRefused(t *testing.T) {
 	require.Equal(t, http.StatusRequestEntityTooLarge, status)
 }
 
-func TestDeliveriesBeyondTheLimitWaitAndAreThenRefused(t *testing.T) {
+func TestManySmallDeliveriesAreAcceptedAtOnce(t *testing.T) {
 	f := setup(t)
 	f.connect(t, "conn", 1, relay.DefaultFilters())
 	saved := queueWait
-	queueWait = 100 * time.Millisecond
+	queueWait = 50 * time.Millisecond
 	t.Cleanup(func() { queueWait = saved })
-	for range MaxRequests {
-		f.in.requests <- struct{}{}
-	}
 
-	status, _ := f.deliver(t, "conn", delivery{event: "ping", id: "d-1", body: payload(t, "ping")})
+	const n = 40
+	statuses := make(chan int, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Go(func() {
+			status, _ := f.deliver(t, "conn", delivery{event: "issues", id: fmt.Sprintf("d-%d", i), body: payload(t, "issues-opened")})
+			statuses <- status
+		})
+	}
+	wg.Wait()
+	close(statuses)
+	for status := range statuses {
+		require.Equal(t, http.StatusAccepted, status)
+	}
+	require.Len(t, f.queued(t, "conn"), n)
+	require.EqualValues(t, bodyBudget, f.in.bodies.free)
+}
+
+func TestALargeDeliveryWaitsForRoomAndIsRefusedWhenNoneComes(t *testing.T) {
+	f := setup(t)
+	f.connect(t, "conn", 1, relay.DefaultFilters())
+	saved := queueWait
+	queueWait = 200 * time.Millisecond
+	t.Cleanup(func() { queueWait = saved })
+	body := payload(t, "ping")
+	require.NoError(t, f.in.bodies.reserve(context.Background(), bodyBudget-int64(len(body))+1))
+
+	status, _ := f.deliver(t, "conn", delivery{event: "ping", id: "d-1", body: body})
 	require.Equal(t, http.StatusServiceUnavailable, status)
-	<-f.in.requests
-	status, _ = f.deliver(t, "conn", delivery{event: "ping", id: "d-1", body: payload(t, "ping")})
-	require.Equal(t, http.StatusAccepted, status)
+
+	queueWait = 5 * time.Second
+	done := make(chan int, 1)
+	go func() {
+		status, _ := f.deliver(t, "conn", delivery{event: "ping", id: "d-1", body: body})
+		done <- status
+	}()
+	select {
+	case status := <-done:
+		t.Fatalf("answered %d while the budget was full", status)
+	case <-time.After(100 * time.Millisecond):
+	}
+	f.in.bodies.release(bodyBudget - int64(len(body)) + 1)
+	require.Equal(t, http.StatusAccepted, <-done)
+	require.EqualValues(t, bodyBudget, f.in.bodies.free)
+}
+
+func TestADeliveryWithoutALengthReservesAsItReads(t *testing.T) {
+	f := setup(t)
+	f.connect(t, "conn", 1, relay.DefaultFilters())
+	body := payload(t, "ping")
+	reader, writer := io.Pipe()
+	go func() {
+		_, _ = writer.Write(body)
+		_ = writer.Close()
+	}()
+	req, err := http.NewRequest(http.MethodPost, f.url+"/github/conn", reader)
+	require.NoError(t, err)
+	req.TransferEncoding = []string{"chunked"}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-GitHub-Event", "ping")
+	req.Header.Set("X-GitHub-Delivery", "d-1")
+	req.Header.Set("X-Hub-Signature-256", sign(body, secret))
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	_ = resp.Body.Close()
+	require.Equal(t, http.StatusAccepted, resp.StatusCode)
+	require.EqualValues(t, bodyBudget, f.in.bodies.free)
+}
+
+func TestAPayloadAnnouncedAboveTheLimitIsRefusedAtOnce(t *testing.T) {
+	f := setup(t)
+	f.connect(t, "conn", 1, relay.DefaultFilters())
+	req, err := http.NewRequest(http.MethodPost, f.url+"/github/conn", strings.NewReader("{}"))
+	require.NoError(t, err)
+	req.ContentLength = maxPayload + 1
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err == nil {
+		_ = resp.Body.Close()
+		require.Equal(t, http.StatusRequestEntityTooLarge, resp.StatusCode)
+	}
+	require.EqualValues(t, bodyBudget, f.in.bodies.free)
 }
 
 func TestHealth(t *testing.T) {

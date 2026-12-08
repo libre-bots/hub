@@ -1,6 +1,7 @@
 package inbound
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -20,6 +21,11 @@ import (
 	"github.com/libre-bots/hub/internal/tools/relay"
 )
 
+var errBudget = errors.New("no room for the payload")
+
+// requestLimit bounds how long a delivery may wait for the database, so that it cannot hold a connection forever.
+const requestLimit = time.Minute
+
 // GitHub delivers no payload larger than 25 MB, and a push lists up to 2048 commits, so a smaller limit would refuse
 // real deliveries; the connection is looked up first, so only a known URL can make the program read that much.
 const maxPayload = 25 << 20
@@ -31,21 +37,11 @@ var (
 )
 
 func (in *Inbound) receive(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
+	ctx, cancel := context.WithTimeout(r.Context(), requestLimit)
+	defer cancel()
 	id := r.PathValue("id")
 	if !connectionID.MatchString(id) {
 		http.NotFound(w, r)
-		return
-	}
-	wait := time.NewTimer(queueWait)
-	defer wait.Stop()
-	select {
-	case in.requests <- struct{}{}:
-		defer func() { <-in.requests }()
-	case <-wait.C:
-		http.Error(w, "busy, try again", http.StatusServiceUnavailable)
-		return
-	case <-ctx.Done():
 		return
 	}
 	q := sqlc.New(in.o.Pool)
@@ -62,13 +58,36 @@ func (in *Inbound) receive(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "send application/json", http.StatusUnsupportedMediaType)
 		return
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxPayload))
-	var tooLarge *http.MaxBytesError
-	if errors.As(err, &tooLarge) {
+	if r.ContentLength > maxPayload {
 		http.Error(w, "payload too large", http.StatusRequestEntityTooLarge)
 		return
 	}
-	if err != nil {
+	waitCtx, stopWaiting := context.WithTimeout(ctx, queueWait)
+	defer stopWaiting()
+	var reader io.Reader = http.MaxBytesReader(w, r.Body, maxPayload)
+	var reserved int64
+	if r.ContentLength >= 0 {
+		if err := in.bodies.reserve(waitCtx, r.ContentLength); err != nil {
+			http.Error(w, "busy, try again", http.StatusServiceUnavailable)
+			return
+		}
+		reserved = r.ContentLength
+	} else {
+		chunked := &reservingReader{ctx: waitCtx, budget: in.bodies, r: reader}
+		defer func() { in.bodies.release(chunked.reserved) }()
+		reader = chunked
+	}
+	defer in.bodies.release(reserved)
+	body, err := io.ReadAll(reader)
+	var tooLarge *http.MaxBytesError
+	switch {
+	case errors.As(err, &tooLarge):
+		http.Error(w, "payload too large", http.StatusRequestEntityTooLarge)
+		return
+	case errors.Is(err, errBudget):
+		http.Error(w, "busy, try again", http.StatusServiceUnavailable)
+		return
+	case err != nil:
 		http.Error(w, "cannot read the payload", http.StatusBadRequest)
 		return
 	}

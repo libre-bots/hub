@@ -80,35 +80,35 @@ func loadConfig(getenv func(string) string, readFile func(string) ([]byte, error
 		return config{}, fmt.Errorf("HUB_TLS_CERT_FILE: required when HUB_TLS_KEY_FILE is set")
 	}
 
-	if raw := getenv("INBOUND_PUBLIC_URL"); raw != "" {
-		if cfg.PublicURL, err = parseBaseURL("INBOUND_PUBLIC_URL", raw); err != nil {
+	if raw := getenv("HUB_PUBLIC_URL"); raw != "" {
+		if cfg.PublicURL, err = parseBaseURL("HUB_PUBLIC_URL", raw); err != nil {
 			return config{}, err
 		}
 	}
-	if keyFile := getenv("INBOUND_KEY_FILE"); keyFile != "" {
+	if keyFile := getenv("HUB_ENCRYPTION_KEY_FILE"); keyFile != "" {
 		content, err := readFile(keyFile)
 		if err != nil {
-			return config{}, fmt.Errorf("INBOUND_KEY_FILE: %w", err)
+			return config{}, fmt.Errorf("HUB_ENCRYPTION_KEY_FILE: %w", err)
 		}
 		if cfg.Key, err = relay.ParseKey(content); err != nil {
-			return config{}, fmt.Errorf("INBOUND_KEY_FILE: %w", err)
+			return config{}, fmt.Errorf("HUB_ENCRYPTION_KEY_FILE: %w", err)
 		}
 	}
 	cfg.HTTPAddr = getenv("HUB_HTTP_ADDR")
 	if _, tools := cfg.Bots[relay.Bot]; (tools || cfg.HTTPAddr != "") && (cfg.PublicURL == "" || cfg.Key == nil) {
-		return config{}, fmt.Errorf("INBOUND_PUBLIC_URL and INBOUND_KEY_FILE: required when HUB_BOT_TOKENS names the bot %s or HUB_HTTP_ADDR is set", relay.Bot)
+		return config{}, fmt.Errorf("HUB_PUBLIC_URL and HUB_ENCRYPTION_KEY_FILE: required when HUB_BOT_TOKENS names the bot %s or HUB_HTTP_ADDR is set", relay.Bot)
 	}
 
 	cfg.Workers = 4
-	if raw := getenv("INBOUND_WORKERS"); raw != "" {
+	if raw := getenv("HUB_RELAY_WORKERS"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 1 || n > maxWorkers {
-			return config{}, fmt.Errorf("INBOUND_WORKERS: must be a number from 1 to %d", maxWorkers)
+			return config{}, fmt.Errorf("HUB_RELAY_WORKERS: must be a number from 1 to %d", maxWorkers)
 		}
 		cfg.Workers = n
 	}
-	if raw := getenv("INBOUND_DISCORD_URL"); raw != "" {
-		if cfg.DiscordURL, err = parseBaseURL("INBOUND_DISCORD_URL", raw); err != nil {
+	if raw := getenv("HUB_DISCORD_API_URL"); raw != "" {
+		if cfg.DiscordURL, err = parseBaseURL("HUB_DISCORD_API_URL", raw); err != nil {
 			return config{}, err
 		}
 	}

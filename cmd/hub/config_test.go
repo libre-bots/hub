@@ -163,8 +163,8 @@ func TestLoad(t *testing.T) {
 		{
 			name: "inbound settings",
 			env: map[string]string{
-				"DATABASE_URL": "postgres://y", "INBOUND_PUBLIC_URL": "https://relay.example.org/hooks/",
-				"INBOUND_KEY_FILE": "/run/secrets/key", "HUB_BOT_TOKENS": "tools=" + hashA,
+				"DATABASE_URL": "postgres://y", "HUB_PUBLIC_URL": "https://relay.example.org/hooks/",
+				"HUB_ENCRYPTION_KEY_FILE": "/run/secrets/key", "HUB_BOT_TOKENS": "tools=" + hashA,
 			},
 			check: func(t *testing.T, cfg config) {
 				require.Equal(t, "https://relay.example.org/hooks", cfg.PublicURL)
@@ -174,8 +174,8 @@ func TestLoad(t *testing.T) {
 		{
 			name: "relay settings",
 			env: map[string]string{
-				"DATABASE_URL": "postgres://y", "INBOUND_PUBLIC_URL": "https://relay.example.org", "INBOUND_KEY_FILE": "/run/secrets/key",
-				"HUB_HTTP_ADDR": ":8080", "INBOUND_WORKERS": "16", "INBOUND_DISCORD_URL": "http://proxy:8080/api/v10/",
+				"DATABASE_URL": "postgres://y", "HUB_PUBLIC_URL": "https://relay.example.org", "HUB_ENCRYPTION_KEY_FILE": "/run/secrets/key",
+				"HUB_HTTP_ADDR": ":8080", "HUB_RELAY_WORKERS": "16", "HUB_DISCORD_API_URL": "http://proxy:8080/api/v10/",
 			},
 			check: func(t *testing.T, cfg config) {
 				require.Equal(t, ":8080", cfg.HTTPAddr)
@@ -195,54 +195,54 @@ func TestLoad(t *testing.T) {
 		{
 			name:    "http listener without relay settings",
 			env:     map[string]string{"DATABASE_URL": "postgres://y", "HUB_HTTP_ADDR": ":8080"},
-			wantErr: "INBOUND_PUBLIC_URL and INBOUND_KEY_FILE: required",
+			wantErr: "HUB_PUBLIC_URL and HUB_ENCRYPTION_KEY_FILE: required",
 		},
 		{
 			name:    "no workers",
-			env:     map[string]string{"DATABASE_URL": "postgres://y", "INBOUND_WORKERS": "0"},
-			wantErr: "INBOUND_WORKERS",
+			env:     map[string]string{"DATABASE_URL": "postgres://y", "HUB_RELAY_WORKERS": "0"},
+			wantErr: "HUB_RELAY_WORKERS",
 		},
 		{
 			name:    "too many workers",
-			env:     map[string]string{"DATABASE_URL": "postgres://y", "INBOUND_WORKERS": "65"},
-			wantErr: "INBOUND_WORKERS",
+			env:     map[string]string{"DATABASE_URL": "postgres://y", "HUB_RELAY_WORKERS": "65"},
+			wantErr: "HUB_RELAY_WORKERS",
 		},
 		{
 			name:    "discord url without scheme",
-			env:     map[string]string{"DATABASE_URL": "postgres://y", "INBOUND_DISCORD_URL": "discord.com"},
-			wantErr: "INBOUND_DISCORD_URL",
+			env:     map[string]string{"DATABASE_URL": "postgres://y", "HUB_DISCORD_API_URL": "discord.com"},
+			wantErr: "HUB_DISCORD_API_URL",
 		},
 		{
 			name:    "tools without inbound settings",
 			env:     map[string]string{"DATABASE_URL": "postgres://y", "HUB_BOT_TOKENS": "tools=" + hashA},
-			wantErr: "INBOUND_PUBLIC_URL and INBOUND_KEY_FILE: required",
+			wantErr: "HUB_PUBLIC_URL and HUB_ENCRYPTION_KEY_FILE: required",
 		},
 		{
 			name: "tools without key",
 			env: map[string]string{
-				"DATABASE_URL": "postgres://y", "HUB_BOT_TOKENS": "tools=" + hashA, "INBOUND_PUBLIC_URL": "https://relay.example.org",
+				"DATABASE_URL": "postgres://y", "HUB_BOT_TOKENS": "tools=" + hashA, "HUB_PUBLIC_URL": "https://relay.example.org",
 			},
-			wantErr: "INBOUND_KEY_FILE: required",
+			wantErr: "HUB_ENCRYPTION_KEY_FILE: required",
 		},
 		{
 			name:    "public url without scheme",
-			env:     map[string]string{"DATABASE_URL": "postgres://y", "INBOUND_PUBLIC_URL": "relay.example.org"},
-			wantErr: "INBOUND_PUBLIC_URL",
+			env:     map[string]string{"DATABASE_URL": "postgres://y", "HUB_PUBLIC_URL": "relay.example.org"},
+			wantErr: "HUB_PUBLIC_URL",
 		},
 		{
 			name:    "public url with query",
-			env:     map[string]string{"DATABASE_URL": "postgres://y", "INBOUND_PUBLIC_URL": "https://relay.example.org/?a=b"},
-			wantErr: "INBOUND_PUBLIC_URL",
+			env:     map[string]string{"DATABASE_URL": "postgres://y", "HUB_PUBLIC_URL": "https://relay.example.org/?a=b"},
+			wantErr: "HUB_PUBLIC_URL",
 		},
 		{
 			name:    "key file missing",
-			env:     map[string]string{"DATABASE_URL": "postgres://y", "INBOUND_KEY_FILE": "/missing"},
-			wantErr: "INBOUND_KEY_FILE",
+			env:     map[string]string{"DATABASE_URL": "postgres://y", "HUB_ENCRYPTION_KEY_FILE": "/missing"},
+			wantErr: "HUB_ENCRYPTION_KEY_FILE",
 		},
 		{
 			name:    "key too short",
-			env:     map[string]string{"DATABASE_URL": "postgres://y", "INBOUND_KEY_FILE": "/run/secrets/short-key"},
-			wantErr: "INBOUND_KEY_FILE: the key must be 64 hex characters",
+			env:     map[string]string{"DATABASE_URL": "postgres://y", "HUB_ENCRYPTION_KEY_FILE": "/run/secrets/short-key"},
+			wantErr: "HUB_ENCRYPTION_KEY_FILE: the key must be 64 hex characters",
 		},
 		{
 			name:    "reflection yes",
@@ -281,7 +281,7 @@ func TestInvalidBotNameIsNotEchoed(t *testing.T) {
 }
 
 func TestInvalidKeyIsNotEchoed(t *testing.T) {
-	env := map[string]string{"DATABASE_URL": "postgres://y", "INBOUND_KEY_FILE": "/k"}
+	env := map[string]string{"DATABASE_URL": "postgres://y", "HUB_ENCRYPTION_KEY_FILE": "/k"}
 	_, err := loadConfig(func(key string) string { return env[key] }, func(string) ([]byte, error) { return []byte("s3cret-short-key"), nil })
 	require.Error(t, err)
 	require.NotContains(t, err.Error(), "s3cret")

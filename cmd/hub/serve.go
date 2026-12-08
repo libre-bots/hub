@@ -55,7 +55,7 @@ func serve(ctx context.Context, getenv func(string) string, stderr io.Writer) er
 	var box *relay.Box
 	if cfg.Key != nil {
 		if box, err = relay.NewBox(cfg.Key); err != nil {
-			return fmt.Errorf("INBOUND_KEY_FILE: %w", err)
+			return fmt.Errorf("HUB_ENCRYPTION_KEY_FILE: %w", err)
 		}
 	}
 
@@ -190,7 +190,7 @@ func openRelayPool(ctx context.Context, cfg config) (*pgxpool.Pool, error) {
 	if err != nil {
 		return nil, errors.New("DATABASE_URL: cannot be parsed")
 	}
-	poolConfig.MaxConns = int32(cfg.Workers + inbound.MaxRequests)
+	poolConfig.MaxConns = int32(cfg.Workers + inbound.RequestConnections)
 	return pgxpool.NewWithConfig(ctx, poolConfig)
 }
 

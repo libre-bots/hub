@@ -161,9 +161,9 @@ func TestServeRegistersTheGitHubService(t *testing.T) {
 	keyFile := filepath.Join(t.TempDir(), "key")
 	require.NoError(t, os.WriteFile(keyFile, []byte(relay.NewKey()), 0o600))
 	r := startHub(t, map[string]string{
-		"HUB_BOT_TOKENS":     "tools=" + server.HashToken("tools-token") + ",example=" + server.HashToken("dev-token"),
-		"INBOUND_PUBLIC_URL": "https://relay.example.org/",
-		"INBOUND_KEY_FILE":   keyFile,
+		"HUB_BOT_TOKENS":          "tools=" + server.HashToken("tools-token") + ",example=" + server.HashToken("dev-token"),
+		"HUB_PUBLIC_URL":          "https://relay.example.org/",
+		"HUB_ENCRYPTION_KEY_FILE": keyFile,
 	})
 	conn := dial(t, r.addr, insecure.NewCredentials())
 	ctx := metadata.AppendToOutgoingContext(t.Context(), "authorization", "Bearer tools-token")
@@ -201,11 +201,11 @@ func TestServeRelaysGitHubToDiscordAndReportsAGoneWebhook(t *testing.T) {
 	require.NoError(t, os.WriteFile(keyFile, []byte(key), 0o600))
 	httpAddr := freeAddr(t)
 	r := startHub(t, map[string]string{
-		"HUB_BOT_TOKENS":      "tools=" + server.HashToken("tools-token"),
-		"HUB_HTTP_ADDR":       httpAddr,
-		"INBOUND_PUBLIC_URL":  "http://" + httpAddr,
-		"INBOUND_KEY_FILE":    keyFile,
-		"INBOUND_DISCORD_URL": discord.URL + "/api/v10",
+		"HUB_BOT_TOKENS":          "tools=" + server.HashToken("tools-token"),
+		"HUB_HTTP_ADDR":           httpAddr,
+		"HUB_PUBLIC_URL":          "http://" + httpAddr,
+		"HUB_ENCRYPTION_KEY_FILE": keyFile,
+		"HUB_DISCORD_API_URL":     discord.URL + "/api/v10",
 	})
 	conn := dial(t, r.addr, insecure.NewCredentials())
 	ctx := metadata.AppendToOutgoingContext(t.Context(), "authorization", "Bearer tools-token")
@@ -289,7 +289,7 @@ func TestHTTPAddressInUseFails(t *testing.T) {
 	require.NoError(t, os.WriteFile(keyFile, []byte(relay.NewKey()), 0o600))
 	env := map[string]string{
 		"DATABASE_URL": testkit.DatabaseURL(t), "HUB_LISTEN_ADDR": freeAddr(t), "HUB_HTTP_ADDR": lis.Addr().String(),
-		"INBOUND_PUBLIC_URL": "https://relay.example.org", "INBOUND_KEY_FILE": keyFile,
+		"HUB_PUBLIC_URL": "https://relay.example.org", "HUB_ENCRYPTION_KEY_FILE": keyFile,
 	}
 	var stderr bytes.Buffer
 	assert.Equal(t, 1, run(t.Context(), []string{"serve"}, envOf(env), &bytes.Buffer{}, &stderr))

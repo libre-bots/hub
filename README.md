@@ -34,10 +34,10 @@ token is public, it uses plaintext and it leaves reflection on. When you work on
 | `HUB_TLS_CERT_FILE` | none | Certificate file. Requires `HUB_TLS_KEY_FILE`. |
 | `HUB_TLS_KEY_FILE` | none | Private key file. Requires `HUB_TLS_CERT_FILE`. |
 | `HUB_HTTP_ADDR` | none | Address of the HTTP listener for GitHub, such as `:8080`. Unset, the hub has no HTTP listener and posts nothing to Discord. |
-| `INBOUND_PUBLIC_URL` | none | The public base URL of the HTTP listener, such as `https://relay.example.org`; the hub hands out `<base>/github/<id>` to GitHub. Required when `HUB_BOT_TOKENS` names the bot `tools` or `HUB_HTTP_ADDR` is set. |
-| `INBOUND_KEY_FILE` | none | Path to a file holding the key that encrypts the GitHub connections' webhook tokens and secrets: 64 hex characters. Required when `HUB_BOT_TOKENS` names the bot `tools` or `HUB_HTTP_ADDR` is set. |
-| `INBOUND_WORKERS` | `4` | How many messages are posted to Discord at the same time, 1 to 64. |
-| `INBOUND_DISCORD_URL` | `https://discord.com/api/v10` | Another base URL for Discord's API, such as a proxy. It receives the webhook tokens, so use `https` unless it is inside your own network. |
+| `HUB_PUBLIC_URL` | none | The public base URL of the HTTP listener, such as `https://relay.example.org`; the hub hands out `<base>/github/<id>` to GitHub. Required when `HUB_BOT_TOKENS` names the bot `tools` or `HUB_HTTP_ADDR` is set. |
+| `HUB_ENCRYPTION_KEY_FILE` | none | Path to a file holding the key that encrypts the GitHub connections' webhook tokens and secrets: 64 hex characters. Required when `HUB_BOT_TOKENS` names the bot `tools` or `HUB_HTTP_ADDR` is set. |
+| `HUB_RELAY_WORKERS` | `4` | How many messages are posted to Discord at the same time, 1 to 64. |
+| `HUB_DISCORD_API_URL` | `https://discord.com/api/v10` | Another base URL for Discord's API, such as a proxy. It receives the webhook tokens, so use `https` unless it is inside your own network. |
 
 Callers other than the Python client can send the metadata `libre-shards` to label the hub's log records with the
 shards of their process: the ids in ascending order, joined by `,`, then `/` and the shard count, for example `0,1/4`.
@@ -55,7 +55,7 @@ docker run --rm ghcr.io/libre-bots/hub token
 prints a new token and its SHA-256 hash. Put the hash into `HUB_BOT_TOKENS` as `name=hash`. Give the token to the
 bot; it sends the token with every call. The hub only stores the hash.
 
-`hub key` prints a new key for `INBOUND_KEY_FILE`.
+`hub key` prints a new key for `HUB_ENCRYPTION_KEY_FILE`.
 
 ## How the code works
 
@@ -189,10 +189,11 @@ connection. A message Discord rate-limits waits as long as Discord says, one tha
 is tried again after 5 seconds, then 10, 20 and so on up to 15 minutes, and one that cannot be posted within 24 hours
 is dropped. When Discord no longer knows a webhook, the connection is paused and the tools bot is told.
 
-The listener cannot take over the hub: a delivery may be at most 25 MiB, GitHub's own limit; at most 4 are handled at
-once and others wait up to 10 seconds before they get 503; headers must arrive within 10 seconds and a whole request
-within a minute; the relay uses its own database pool of `INBOUND_WORKERS` + 4 connections. When the hub stops, the
-listener finishes its requests and each worker the message it is sending.
+The listener cannot take over the hub: a delivery may be at most 25 MiB, GitHub's own limit; the payloads being
+received may hold 100 MiB together, so many small deliveries pass at once and only one that does not fit waits, up to
+10 seconds before it gets 503; headers must arrive within 10 seconds and a whole request within a minute; the relay
+uses its own database pool of `HUB_RELAY_WORKERS` + 4 connections. When the hub stops, the listener finishes its
+requests and each worker the message it is sending.
 
 Put the listener behind a reverse proxy that terminates TLS and forwards only `/github/` to it, and keep `/healthz`
 and the gRPC port off the internet. The proxy must pass request bodies of up to 25 MiB.
@@ -205,9 +206,9 @@ services:
       DATABASE_URL_FILE: /run/secrets/database_url
       HUB_BOT_TOKENS: tools=<hash>,starboard=<hash>
       HUB_HTTP_ADDR: ":8080"
-      INBOUND_PUBLIC_URL: https://relay.example.org
-      INBOUND_KEY_FILE: /run/secrets/inbound_key
-    secrets: [database_url, inbound_key]
+      HUB_PUBLIC_URL: https://relay.example.org
+      HUB_ENCRYPTION_KEY_FILE: /run/secrets/encryption_key
+    secrets: [database_url, encryption_key]
     stop_grace_period: 30s
 ```
 
@@ -265,7 +266,7 @@ release candidate. The run publishes the image and the Python package.
 - Keep the Postgres volume on encrypted storage. The database holds guild ids, their settings, the user ids of
   pending deletion requests and, for the starboard bot, the message, channel and author ids of starred messages. For
   the tools bot it holds the GitHub connections with their webhook tokens and secrets, encrypted with the key in
-  `INBOUND_KEY_FILE`, and for up to a day the messages waiting for Discord, which name GitHub users and repositories.
+  `HUB_ENCRYPTION_KEY_FILE`, and for up to a day the messages waiting for Discord, which name GitHub users and repositories.
 - Keep the key file as a secret. Without it the stored tokens and secrets cannot be read; with a new key every
   connection has to be set up again.
 - Never use `dev-token` outside development. Create tokens with `hub token`.
