@@ -83,6 +83,12 @@ func TestWorkersFinishTheMessageTheyAreSending(t *testing.T) {
 		return http.StatusNoContent, nil, ""
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	var releaseOnce sync.Once
+	letGo := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(func() {
+		cancel()
+		letGo()
+	})
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -99,7 +105,7 @@ func TestWorkersFinishTheMessageTheyAreSending(t *testing.T) {
 		t.Fatal("Run returned while a message was being sent")
 	case <-time.After(100 * time.Millisecond):
 	}
-	close(release)
+	letGo()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):

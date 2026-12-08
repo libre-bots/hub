@@ -188,12 +188,12 @@ never stores GitHub's payload. Workers post the queued messages through the Disc
 connection. A message Discord rate-limits waits as long as Discord says, one that fails with a server or network error
 is tried again after 5 seconds, then 10, 20 and so on up to 15 minutes, and one that cannot be posted within 23 hours
 is dropped. When Discord no longer knows a webhook, the connection is paused and the tools bot is told. Every 10
-minutes, with or without `HUB_HTTP_ADDR`, the hub deletes what is older than 23 hours, so no message stays longer
-than a day.
+minutes, with or without `HUB_HTTP_ADDR`, the hub deletes what is older than 23 hours, so while the hub runs no
+message stays longer than a day; messages queued when the hub stops stay in Postgres until it runs again.
 
 The listener cannot take over the hub: at most 32 deliveries are in progress at once and any beyond get 503 at once;
-a delivery may be at most 25 MiB, GitHub's own limit; the payloads being received may hold 100 MiB together, so small
-deliveries pass at once and only one that does not fit waits, up to 10 seconds before it gets 503; headers must
+a delivery may be at most 25 MiB, GitHub's own limit; the payloads being received may hold 100 MiB together, and a
+delivery that does not fit, small or large, waits up to 10 seconds (several may wait at once) and then gets 503; headers must
 arrive within 10 seconds and a whole request within a minute; the relay uses its own database pool of
 `HUB_RELAY_WORKERS` + 4 connections.
 
@@ -224,7 +224,9 @@ secrets:
     file: ./secrets/encryption_key
 ```
 
-`docker run --rm ghcr.io/libre-bots/hub key > secrets/encryption_key` creates the key file.
+`mkdir -p secrets && (umask 077 && docker run --rm ghcr.io/libre-bots/hub key > secrets/encryption_key)` creates the
+key file readable only by you; `sudo chown 65532 secrets/encryption_key` then hands it to the hub's user (the image's
+`nonroot`).
 
 ## Development
 
@@ -280,7 +282,8 @@ release candidate. The run publishes the image and the Python package.
 - Keep the Postgres volume on encrypted storage. The database holds guild ids, their settings, the user ids of
   pending deletion requests and, for the starboard bot, the message, channel and author ids of starred messages. For
   the tools bot it holds the GitHub connections with their webhook tokens and secrets, encrypted with the key in
-  `HUB_ENCRYPTION_KEY_FILE`, and for less than a day the messages waiting for Discord, which name GitHub users and repositories.
+  `HUB_ENCRYPTION_KEY_FILE`, and, for up to a day while the hub runs, the messages waiting for Discord, which name GitHub users and
+  repositories.
 - Keep the key file as a secret. Without it the stored tokens and secrets cannot be read; with a new key every
   connection has to be set up again.
 - Never use `dev-token` outside development. Create tokens with `hub token`.
