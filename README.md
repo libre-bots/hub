@@ -3,8 +3,12 @@
 The hub is a gRPC service that owns the Postgres database for a family of Discord bots. Bots do not talk to the
 database; they call the hub with a per-bot token. It keeps which bot is in which guild, each guild's language,
 pending deletion requests and statistics, the starboard bot's configuration (settings, emojis, display tiers) and
-entries (which messages are on a board, their counts and posts), and runs the privacy operations, in one place. The
-hub deletes what it stores for a guild 30 days after the bot left it, and writes daily figures.
+entries (which messages are on a board, their counts and posts), the tools bot's GitHub connections, and runs the
+privacy operations, in one place. The hub deletes what it stores for a guild 30 days after the bot left it, and writes
+daily figures.
+
+The repository holds a second program, `inbound`. It receives GitHub's webhooks for the tools bot and posts them to
+Discord. It is the only part that is reachable from the internet; see [Inbound](#inbound).
 
 ## Run it
 
@@ -28,13 +32,15 @@ token is public, it uses plaintext and it leaves reflection on. When you work on
 | `HUB_REFLECTION` | `false` | `true` or `false`. Turns gRPC reflection on. |
 | `HUB_TLS_CERT_FILE` | none | Certificate file. Requires `HUB_TLS_KEY_FILE`. |
 | `HUB_TLS_KEY_FILE` | none | Private key file. Requires `HUB_TLS_CERT_FILE`. |
+| `INBOUND_PUBLIC_URL` | none | The public base URL of `inbound`, such as `https://relay.example.org`; the hub hands out `<base>/github/<id>` to GitHub. Required when `HUB_BOT_TOKENS` names the bot `tools`. |
+| `INBOUND_KEY_FILE` | none | Path to a file holding the key that encrypts the GitHub connections' webhook tokens and secrets: 64 hex characters, the same file `inbound` reads. Required when `HUB_BOT_TOKENS` names the bot `tools`. |
 
 Callers other than the Python client can send the metadata `libre-shards` to label the hub's log records with the
 shards of their process: the ids in ascending order, joined by `,`, then `/` and the shard count, for example `0,1/4`.
 The hub ignores a value that does not match `^[0-9]{1,5}(,[0-9]{1,5})*/[0-9]{1,5}$` or is longer than 512 characters;
 the value never affects authentication or what a call does.
 
-The binary has four subcommands: `serve` (the default), `token`, `health` and `version`.
+The binary has five subcommands: `serve` (the default), `token`, `key`, `health` and `version`.
 
 ## Bot tokens
 
@@ -44,6 +50,8 @@ docker run --rm ghcr.io/libre-bots/hub token
 
 prints a new token and its SHA-256 hash. Put the hash into `HUB_BOT_TOKENS` as `name=hash`. Give the token to the
 bot; it sends the token with every call. The hub only stores the hash.
+
+`hub key` prints a new key for `INBOUND_KEY_FILE`.
 
 ## How the code works
 
@@ -79,6 +87,10 @@ the call then answers "unimplemented"; a method with the right name but other pa
 - `internal/hub`: one folder per service, each with `service.go` and one file per call: `guilds`, `privacy` (with the
   30-day clean-up), `stats` (with the daily figures) and `info`
 - `internal/starboard`: the starboard bot's services, one folder per service (`config`, `entries`), and its data owner
+- `internal/tools`: the tools bot's services, one folder per service (`github`), its data owner, and in `relay` what
+  the hub and `inbound` share: the filters, the encryption of tokens and secrets
+- `cmd/inbound` and `internal/inbound`: the `inbound` program; `internal/inbound/render` turns GitHub's events into
+  Discord messages, with its texts in `locales`
 - `internal/store`: the database access, its queries and the generated code for them
 - `internal/testkit`: helpers for the tests
 - `migrations`: the database schema
@@ -91,13 +103,15 @@ the call then answers "unimplemented"; a method with the right name but other pa
 3. Run `make generate`.
 4. Add `internal/hub/<service>/<call>.go`, named after the call in snake case, in the folder of its service, and
    `<call>_test.go` next to it. Starboard calls live in `internal/starboard/<service>/<call>.go` instead, and their
-   queries in `internal/store/queries/starboard_<service>.sql`.
+   queries in `internal/store/queries/starboard_<service>.sql`; tools calls in `internal/tools/<service>/<call>.go`
+   with their queries in `internal/store/queries/tools_<service>.sql`.
 
 A call in an existing service needs no registration. A new service needs a new folder with `service.go` (the struct and
 `Register`) and one line in `hub.Register` in `internal/hub/hub.go`. A new starboard service gets one line in
 `starboard.Register` in `internal/starboard/starboard.go`, which registers it through `RegisterBot` so that only the
-starboard bot can call it; in `hub.Register` it would be open to every bot. `cmd/hub/serve.go` calls `hub.Register` and
-`starboard.Register`, so it is the one place where every service is registered.
+starboard bot can call it; in `hub.Register` it would be open to every bot. A tools service does the same in
+`tools.Register` in `internal/tools/tools.go`. `cmd/hub/serve.go` calls `hub.Register`, `starboard.Register` and
+`tools.Register`, so it is the one place where every service is registered.
 
 ## Starboard
 
@@ -136,6 +150,68 @@ all of it with the guild's data and in the 30-day clean-up, except that `starboa
 is in the guild, so that it can finish deleting those posts. The hub clears a claim, its go-ahead to send a post, that
 no post confirmed within a day.
 
+## Tools
+
+The tools service `librebots.tools.v1.GitHubService` answers only the bot named `tools` in `HUB_BOT_TOKENS`. Other
+bots get `PERMISSION_DENIED`. A connection relays the webhooks of one GitHub repository or organisation into one
+Discord channel, through a Discord webhook the bot created there.
+
+- `CreateConnection`: stores a connection for a webhook and returns its URL and secret, which a server admin enters in
+  GitHub with the content type `application/json`. The secret is returned only here and by `RotateSecret`.
+- `ListConnections`: returns a guild's connections.
+- `UpdateConnection`: changes the webhook, the filters or both, named in a mask. A new webhook ends a pause.
+- `RotateSecret`: replaces the secret.
+- `DeleteConnection`: deletes a connection and returns it, so that the bot can delete its webhook.
+- `WatchConnectionProblems`: streams the problems of connections on the bot's shards, such as a webhook that was
+  deleted, until the bot confirms each with `ConfirmConnectionProblem`.
+
+A new connection waits for GitHub's ping and delivers pushes to the default branch, pull requests opened and closed,
+issues opened and closed, published releases and failed workflow runs. Filters choose the events and their actions,
+branches, repositories, labels and users to ignore.
+
+The tools bot stores nothing about a person. A guild's data is `github-connections`; deleting it removes the
+connections with their waiting messages and problems.
+
+## Inbound
+
+`inbound` serves `POST /github/<connection id>` for GitHub and `GET /healthz` for the container. For each delivery it
+checks the signature with the connection's secret, drops a delivery it has seen in the last 24 hours, applies the
+filters, renders a Discord message in the guild's language and stores only that message in a queue in Postgres; it
+never stores GitHub's payload. Workers post the queued messages through the Discord webhooks, in order per connection.
+A message Discord rate-limits waits as long as Discord says, one that fails with a server or network error is tried
+again after 5 seconds, then 10, 20 and so on up to 15 minutes, and one that cannot be posted within 24 hours is
+dropped. When Discord no longer knows a webhook, the connection is paused and the tools bot is told.
+
+| Variable | Default | Rule |
+|---|---|---|
+| `DATABASE_URL` | none | The hub's database. Set this or `DATABASE_URL_FILE`, not both. |
+| `DATABASE_URL_FILE` | none | Path to a file holding the connection string. |
+| `INBOUND_KEY_FILE` | none | Required. The same key file as the hub's. |
+| `INBOUND_LISTEN_ADDR` | `:8080` | Address to listen on, plain HTTP. |
+| `INBOUND_WORKERS` | `4` | How many messages are posted at the same time, 1 to 64. |
+| `INBOUND_DISCORD_URL` | `https://discord.com/api/v10` | Another base URL for Discord's API, such as a proxy. It receives the webhook tokens, so use `https` unless it is inside your own network. |
+
+`inbound` uses the same image as the hub with another entry point, and has the subcommands `serve` (the default),
+`health` and `version`. It runs the database migrations like the hub, so either can start first.
+
+```yaml
+services:
+  inbound:
+    image: ghcr.io/libre-bots/hub
+    entrypoint: ["/inbound"]
+    environment:
+      DATABASE_URL_FILE: /run/secrets/database_url
+      INBOUND_KEY_FILE: /run/secrets/inbound_key
+    secrets: [database_url, inbound_key]
+    healthcheck:
+      test: ["CMD", "/inbound", "health"]
+    stop_grace_period: 30s
+```
+
+The hub gets the same `INBOUND_KEY_FILE` and `INBOUND_PUBLIC_URL`. Put `inbound` behind a reverse proxy that
+terminates TLS and forwards only `/github/` to port 8080, and keep `/healthz` and the hub itself off the internet. The
+proxy must pass request bodies of up to 25 MiB, GitHub's own limit for a delivery.
+
 ## Development
 
 You need [mise](https://mise.jdx.dev) and Docker.
@@ -148,7 +224,7 @@ mise install
 - `make lint`: `gofmt` (fails on unformatted Go files), `go vet`, `buf lint`, `sqlc diff` and `actionlint`
 - `make test`: run the Go tests (they start Postgres with Docker)
 - `make test-race`: the same with the race detector
-- `make build`: build `bin/hub`
+- `make build`: build `bin/hub` and `bin/inbound`
 - `make python-lint`: ruff and pyright for the Python client
 - `make python-test`: the Python client tests
 - `make e2e`: end-to-end tests against a hub started with `docker compose up --build --wait`
@@ -188,7 +264,11 @@ release candidate. The run publishes the image and the Python package.
 ## Hosting it yourself
 
 - Keep the Postgres volume on encrypted storage. The database holds guild ids, their settings, the user ids of
-  pending deletion requests and, for the starboard bot, the message, channel and author ids of starred messages.
+  pending deletion requests and, for the starboard bot, the message, channel and author ids of starred messages. For
+  the tools bot it holds the GitHub connections with their webhook tokens and secrets, encrypted with the key in
+  `INBOUND_KEY_FILE`, and for up to a day the messages waiting for Discord, which name GitHub users and repositories.
+- Keep the key file as a secret. Without it the stored tokens and secrets cannot be read; with a new key every
+  connection has to be set up again.
 - Never use `dev-token` outside development. Create tokens with `hub token`.
 - Every call carries the bot's token. If hub and bots run on the same machine, the private container network is
   enough. If they run on different machines, either set `HUB_TLS_CERT_FILE` and `HUB_TLS_KEY_FILE` and connect with
