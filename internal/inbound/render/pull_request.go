@@ -41,11 +41,6 @@ type pullRequestEvent struct {
 	Sender     user       `json:"sender"`
 }
 
-func (e *pullRequestEvent) supported() bool {
-	_, ok := pullRequestTexts[e.Action]
-	return ok
-}
-
 func (e *pullRequestEvent) Facts() Facts {
 	return Facts{
 		Action:     e.Action,

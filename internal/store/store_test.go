@@ -144,7 +144,7 @@ func TestToolsGitHubTablesExist(t *testing.T) {
 	ctx := context.Background()
 	pool := testkit.NewPool(t)
 	require.Equal(t, []string{
-		"id", "guild_id", "channel_id", "webhook_id", "webhook_token", "secret", "target_kind", "target", "filters",
+		"id", "guild_id", "channel_id", "webhook_id", "webhook_token", "webhook_revision", "secret", "target_kind", "target", "filters",
 		"status", "pause_reason", "created_at", "updated_at", "last_delivery_at",
 	}, columns(t, pool, "tools_github_connections"))
 	require.Equal(t, []string{"connection_id", "delivery_id", "received_at"}, columns(t, pool, "tools_github_deliveries"))

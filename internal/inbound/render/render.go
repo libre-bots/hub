@@ -4,8 +4,11 @@ package render
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/libre-bots/hub/internal/tools/relay"
 )
 
 const openOnGitHub = "Open on GitHub"
@@ -88,13 +91,15 @@ func Parse(name string, payload []byte) (Event, error) {
 		event = &issuesEvent{}
 	case "release":
 		event = &releaseEvent{}
+	case "workflow_run":
+		event = &workflowRunEvent{}
 	default:
 		return nil, nil
 	}
 	if err := json.Unmarshal(payload, event); err != nil {
 		return nil, err
 	}
-	if s, ok := event.(interface{ supported() bool }); ok && !s.supported() {
+	if action := event.Facts().Action; action != "" && !slices.Contains(relay.Events[name].Actions, action) {
 		return nil, nil
 	}
 	return event, nil

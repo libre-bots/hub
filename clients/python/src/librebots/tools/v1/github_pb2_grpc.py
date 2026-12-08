@@ -95,7 +95,7 @@ class GitHubServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def UpdateConnection(self, request, context):
-        """Changes the webhook, the filters or both, as named in the mask, and returns the connection. A new webhook ends a pause and removes the connection's problems; messages still waiting go to the new channel. INVALID_ARGUMENT with REASON_INVALID_SETTING for a mask that names nothing or an unknown path, or invalid filters, REASON_INVALID_ID or REASON_INVALID_WEBHOOK for an invalid webhook. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection.
+        """Changes the webhook, the filters or both, as named in the mask, and returns the connection. A new webhook ends a pause and removes the connection's problems; messages still waiting go to the new channel. INVALID_ARGUMENT with REASON_INVALID_SETTING for a mask that names nothing or an unknown path, or invalid filters (including unsupported events and actions), REASON_INVALID_ID or REASON_INVALID_WEBHOOK for an invalid webhook. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')

@@ -23,6 +23,7 @@ UPDATE tools_github_connections SET
     channel_id = sqlc.arg(channel_id),
     webhook_id = sqlc.arg(webhook_id),
     webhook_token = sqlc.arg(webhook_token),
+    webhook_revision = webhook_revision + 1,
     status = CASE WHEN target IS NULL THEN 'waiting_for_ping' ELSE 'active' END::tools_github_status,
     pause_reason = NULL,
     updated_at = sqlc.arg(now)

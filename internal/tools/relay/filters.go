@@ -15,6 +15,23 @@ type EventFilter struct {
 	Conclusions []string `json:"conclusions"`
 }
 
+// Event is a GitHub event the relay renders.
+type Event struct {
+	// Actions are the actions it renders; push has none.
+	Actions []string
+	// Concludes is true for events that end with a conclusion such as failure.
+	Concludes bool
+}
+
+// Events are the GitHub events the relay renders, by their X-GitHub-Event name.
+var Events = map[string]Event{
+	"push":         {},
+	"pull_request": {Actions: []string{"opened", "closed", "reopened", "edited", "ready_for_review", "converted_to_draft", "synchronize"}},
+	"issues":       {Actions: []string{"opened", "closed", "reopened", "edited", "deleted"}},
+	"release":      {Actions: []string{"published", "released", "prereleased", "created", "edited", "deleted"}},
+	"workflow_run": {Actions: []string{"completed"}, Concludes: true},
+}
+
 // DefaultFilters are the filters of a new connection.
 func DefaultFilters() Filters {
 	return Filters{

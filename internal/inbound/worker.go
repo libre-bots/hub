@@ -3,10 +3,12 @@ package inbound
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/libre-bots/hub/internal/store/sqlc"
 	"github.com/libre-bots/hub/internal/tools/relay"
@@ -17,18 +19,16 @@ const (
 	claimLease   = 2 * time.Minute
 	firstRetry   = 5 * time.Second
 	maxRetry     = 15 * time.Minute
-	sweepEvery   = time.Minute
 	finishWithin = 10 * time.Second
 )
 
-// Run starts the workers and the sweep and returns once all have stopped after ctx ends; a worker finishes the
-// message it is sending first.
+// Run starts the workers and returns once all have stopped after ctx ends; a worker finishes the message it is
+// sending first.
 func (in *Inbound) Run(ctx context.Context) {
 	var wg sync.WaitGroup
 	for range in.o.Workers {
 		wg.Go(func() { in.work(ctx) })
 	}
-	wg.Go(func() { in.sweep(ctx) })
 	wg.Wait()
 }
 
@@ -61,7 +61,7 @@ func (in *Inbound) deliverNext(ctx context.Context) (bool, error) {
 		return false, nil
 	}
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("claim a message: %w", err)
 	}
 	// The message is claimed: send it and record the outcome even when ctx ends meanwhile.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), requestTimeout+finishWithin)
@@ -74,7 +74,10 @@ func (in *Inbound) deliverNext(ctx context.Context) (bool, error) {
 	} else {
 		result = in.post(ctx, row.WebhookID, string(token), row.Message)
 	}
-	return true, in.record(ctx, row, result)
+	if err := in.record(ctx, row, result); err != nil {
+		return true, fmt.Errorf("record the outcome of message %d: %w", row.ID, err)
+	}
+	return true, nil
 }
 
 func (in *Inbound) record(ctx context.Context, row sqlc.ClaimGitHubMessageRow, result outcome) error {
@@ -88,51 +91,44 @@ func (in *Inbound) record(ctx context.Context, row sqlc.ClaimGitHubMessageRow, r
 		return q.DeleteGitHubMessage(ctx, row.ID)
 	case rateLimited:
 		if result.global {
-			in.pausedUntil.Store(time.Now().Add(result.wait).UnixNano())
+			until := time.Now().Add(result.wait).UnixNano()
+			for current := in.pausedUntil.Load(); until > current; current = in.pausedUntil.Load() {
+				if in.pausedUntil.CompareAndSwap(current, until) {
+					break
+				}
+			}
 		}
 		return q.RetryGitHubMessage(ctx, sqlc.RetryGitHubMessageParams{ID: row.ID, NextAttemptAt: now.Add(result.wait)})
 	case gone:
 		log.Warn("the webhook is gone, pausing the connection")
 		guilds, err := q.PauseGitHubConnection(ctx, sqlc.PauseGitHubConnectionParams{
-			ConnectionID: row.ConnectionID, WebhookID: row.WebhookID, Kind: sqlc.ToolsGithubProblemKindWebhookGone, Now: now,
+			ConnectionID: row.ConnectionID, WebhookRevision: row.WebhookRevision, Kind: sqlc.ToolsGithubProblemKindWebhookGone, Now: now,
 		})
 		if err != nil {
-			return err
-		}
-		if err := q.RetryGitHubMessage(ctx, sqlc.RetryGitHubMessageParams{ID: row.ID, NextAttemptAt: now}); err != nil {
 			return err
 		}
 		for _, guild := range guilds {
 			in.o.ProblemRecorded(ctx, uint64(guild))
 		}
-		return nil
+		return q.RetryGitHubMessage(ctx, sqlc.RetryGitHubMessageParams{ID: row.ID, NextAttemptAt: now})
 	}
 	wait := min(firstRetry<<min(row.Attempts, 20), maxRetry)
 	log.Warn("cannot reach discord, retrying later", "attempt", row.Attempts+1, "retry_in", wait.String())
 	return q.RetryGitHubMessage(ctx, sqlc.RetryGitHubMessageParams{ID: row.ID, NextAttemptAt: now.Add(wait), Failed: 1})
 }
 
-func (in *Inbound) sweep(ctx context.Context) {
-	for ctx.Err() == nil {
-		if err := in.sweepOnce(ctx); err != nil && ctx.Err() == nil {
-			in.o.Logger.Error("cannot sweep the queue", "error", err)
-		}
-		sleep(ctx, sweepEvery, nil)
-	}
-}
-
-// sweepOnce drops messages that waited longer than relay.MaxAge and forgets deliveries older than that.
-func (in *Inbound) sweepOnce(ctx context.Context) error {
-	q, cutoff := sqlc.New(in.o.Pool), in.o.Now().Add(-relay.MaxAge)
+// Sweep deletes the queued messages and the delivery ids older than relay.MaxAge and returns how many messages it
+// dropped. The hub runs it every relay.SweepEvery, with or without the HTTP listener.
+func Sweep(ctx context.Context, pool *pgxpool.Pool, now time.Time) (int64, error) {
+	q, cutoff := sqlc.New(pool), now.Add(-relay.MaxAge)
 	dropped, err := q.DeleteExpiredGitHubMessages(ctx, cutoff)
 	if err != nil {
-		return err
+		return 0, fmt.Errorf("delete expired messages: %w", err)
 	}
-	if dropped > 0 {
-		in.o.Logger.Warn("dropped messages that could not be posted within a day", "count", dropped)
+	if _, err := q.DeleteOldGitHubDeliveries(ctx, cutoff); err != nil {
+		return dropped, fmt.Errorf("delete old deliveries: %w", err)
 	}
-	_, err = q.DeleteOldGitHubDeliveries(ctx, cutoff)
-	return err
+	return dropped, nil
 }
 
 func sleep(ctx context.Context, d time.Duration, wake <-chan struct{}) {

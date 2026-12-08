@@ -34,11 +34,6 @@ type issuesEvent struct {
 	Sender     user       `json:"sender"`
 }
 
-func (e *issuesEvent) supported() bool {
-	_, ok := issueTexts[e.Action]
-	return ok
-}
-
 func (e *issuesEvent) Facts() Facts {
 	return Facts{
 		Action:     e.Action,

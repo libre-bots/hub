@@ -9,6 +9,7 @@ CREATE TABLE tools_github_connections (
     channel_id       BIGINT                    NOT NULL,
     webhook_id       BIGINT                    NOT NULL,
     webhook_token    BYTEA                     NOT NULL,
+    webhook_revision INTEGER                   NOT NULL DEFAULT 0,
     secret           BYTEA                     NOT NULL,
     target_kind      tools_github_target_kind,
     target           TEXT,

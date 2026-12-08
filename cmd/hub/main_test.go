@@ -43,6 +43,7 @@ import (
 	starboardv1 "github.com/libre-bots/hub/gen/librebots/starboard/v1"
 	toolsv1 "github.com/libre-bots/hub/gen/librebots/tools/v1"
 	"github.com/libre-bots/hub/internal/server"
+	"github.com/libre-bots/hub/internal/store"
 	"github.com/libre-bots/hub/internal/testkit"
 	"github.com/libre-bots/hub/internal/tools/relay"
 )
@@ -216,7 +217,10 @@ func TestServeRelaysGitHubToDiscordAndReportsAGoneWebhook(t *testing.T) {
 		GuildId: 8388608, Webhook: &toolsv1.Webhook{ChannelId: 1, WebhookId: 77, Token: "webhook-token"},
 	})
 	require.NoError(t, err)
-	stream, err := client.WatchConnectionProblems(ctx, &toolsv1.WatchConnectionProblemsRequest{
+	streamCtx, stopStream := context.WithTimeout(t.Context(), 15*time.Second)
+	defer stopStream()
+	streamCtx = metadata.AppendToOutgoingContext(streamCtx, "authorization", "Bearer tools-token")
+	stream, err := client.WatchConnectionProblems(streamCtx, &toolsv1.WatchConnectionProblemsRequest{
 		Shards: &hubv1.ShardSet{ShardIds: []uint32{0}, ShardCount: 1},
 	})
 	require.NoError(t, err)
@@ -274,8 +278,27 @@ func TestServeRelaysGitHubToDiscordAndReportsAGoneWebhook(t *testing.T) {
 	assert.Contains(t, logs, `"msg":"relay listening"`)
 }
 
-func TestServeWithoutAnHTTPAddressHasNoRelay(t *testing.T) {
-	r := startHub(t, nil)
+func TestServeWithoutAnHTTPAddressHasNoRelayButSweepsTheQueue(t *testing.T) {
+	url := testkit.DatabaseURL(t)
+	pool, err := pgxpool.New(t.Context(), url)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	require.NoError(t, store.Migrate(t.Context(), pool))
+	old := time.Now().Add(-relay.MaxAge - time.Minute)
+	_, err = pool.Exec(t.Context(), `
+		INSERT INTO tools_github_connections (id, guild_id, channel_id, webhook_id, webhook_token, secret, filters, created_at, updated_at)
+		VALUES ('conn', 1, 2, 3, '\x00', '\x00', '{}', $1, $1)`, old)
+	require.NoError(t, err)
+	_, err = pool.Exec(t.Context(), `
+		INSERT INTO tools_github_queue (connection_id, message, created_at, next_attempt_at) VALUES ('conn', '{}', $1, $1), ('conn', '{}', now(), now())`, old)
+	require.NoError(t, err)
+
+	r := startHub(t, map[string]string{"DATABASE_URL": url})
+	require.Eventually(t, func() bool {
+		var n int
+		err := pool.QueryRow(t.Context(), "SELECT count(*) FROM tools_github_queue").Scan(&n)
+		return err == nil && n == 1
+	}, 10*time.Second, 50*time.Millisecond)
 	r.cancel()
 	<-r.done
 	assert.NotContains(t, r.stderr.String(), "relay listening")

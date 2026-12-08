@@ -81,7 +81,7 @@ func loadConfig(getenv func(string) string, readFile func(string) ([]byte, error
 	}
 
 	if raw := getenv("HUB_PUBLIC_URL"); raw != "" {
-		if cfg.PublicURL, err = parseBaseURL("HUB_PUBLIC_URL", raw); err != nil {
+		if cfg.PublicURL, err = parseBaseURL("HUB_PUBLIC_URL", raw, false); err != nil {
 			return config{}, err
 		}
 	}
@@ -108,18 +108,22 @@ func loadConfig(getenv func(string) string, readFile func(string) ([]byte, error
 		cfg.Workers = n
 	}
 	if raw := getenv("HUB_DISCORD_API_URL"); raw != "" {
-		if cfg.DiscordURL, err = parseBaseURL("HUB_DISCORD_API_URL", raw); err != nil {
+		if cfg.DiscordURL, err = parseBaseURL("HUB_DISCORD_API_URL", raw, true); err != nil {
 			return config{}, err
 		}
 	}
 	return cfg, nil
 }
 
-func parseBaseURL(name, raw string) (string, error) {
+// parseBaseURL refuses a path unless withPath is set: the HTTP listener serves its routes at the root.
+func parseBaseURL(name, raw string, withPath bool) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil ||
 		u.RawQuery != "" || u.Fragment != "" {
 		return "", fmt.Errorf("%s: must be an http or https URL without a query", name)
+	}
+	if !withPath && strings.Trim(u.Path, "/") != "" {
+		return "", fmt.Errorf("%s: must not have a path; the routes start at the root", name)
 	}
 	return strings.TrimRight(raw, "/"), nil
 }

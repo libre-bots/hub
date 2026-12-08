@@ -120,7 +120,11 @@ Global___Webhook: _TypeAlias = Webhook  # noqa: Y015
 
 @_typing.final
 class EventFilter(_message.Message):
-    """Which GitHub events of an event type are delivered."""
+    """Which GitHub events of an event type are delivered. The supported events and their actions are: push (no actions);
+    pull_request: opened, closed (merged or not), reopened, edited, ready_for_review, converted_to_draft, synchronize;
+    issues: opened, closed, reopened, edited, deleted; release: published, released, prereleased, created, edited,
+    deleted; workflow_run: completed. UpdateConnection refuses other events and actions with REASON_INVALID_SETTING.
+    """
 
     DESCRIPTOR: _descriptor.Descriptor
 
@@ -128,14 +132,14 @@ class EventFilter(_message.Message):
     ACTIONS_FIELD_NUMBER: _builtins.int
     CONCLUSIONS_FIELD_NUMBER: _builtins.int
     event: _builtins.str
-    """GitHub's event name, such as push, pull_request, issues, release or workflow_run; lower case and underscores, unique within the filters."""
+    """GitHub's event name, one of the supported events; unique within the filters."""
     @_builtins.property
     def actions(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]:
-        """GitHub's actions of the event that are delivered, such as opened or closed; empty delivers every action. push has no actions."""
+        """Supported actions of the event that are delivered; empty delivers every supported action. Always empty for push."""
 
     @_builtins.property
     def conclusions(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]:
-        """For events with a conclusion, such as workflow_run, the conclusions that are delivered, such as failure; empty delivers every conclusion."""
+        """For workflow_run only, GitHub's conclusions that are delivered, such as failure; empty delivers every conclusion."""
 
     def __init__(
         self,
@@ -246,7 +250,7 @@ class Connection(_message.Message):
 
     @_builtins.property
     def last_delivery_at(self) -> _timestamp_pb2.Timestamp:
-        """When GitHub last sent a delivery with a valid signature; absent until the first."""
+        """When the hub last recorded a new delivery with a valid signature; a repeated delivery does not count. Absent until the first."""
 
     def __init__(
         self,
@@ -322,6 +326,8 @@ Global___ConnectionProblem: _TypeAlias = ConnectionProblem  # noqa: Y015
 
 @_typing.final
 class CreateConnectionRequest(_message.Message):
+    """Asks for a new connection that posts through the given webhook."""
+
     DESCRIPTOR: _descriptor.Descriptor
 
     GUILD_ID_FIELD_NUMBER: _builtins.int
@@ -348,6 +354,8 @@ Global___CreateConnectionRequest: _TypeAlias = CreateConnectionRequest  # noqa: 
 
 @_typing.final
 class CreateConnectionResponse(_message.Message):
+    """The new connection and its secret; the bot shows both to the admin once."""
+
     DESCRIPTOR: _descriptor.Descriptor
 
     CONNECTION_FIELD_NUMBER: _builtins.int
@@ -374,6 +382,8 @@ Global___CreateConnectionResponse: _TypeAlias = CreateConnectionResponse  # noqa
 
 @_typing.final
 class ListConnectionsRequest(_message.Message):
+    """Asks for every connection of a guild."""
+
     DESCRIPTOR: _descriptor.Descriptor
 
     GUILD_ID_FIELD_NUMBER: _builtins.int
@@ -394,6 +404,8 @@ Global___ListConnectionsRequest: _TypeAlias = ListConnectionsRequest  # noqa: Y0
 
 @_typing.final
 class ListConnectionsResponse(_message.Message):
+    """The guild's connections; empty when it has none."""
+
     DESCRIPTOR: _descriptor.Descriptor
 
     CONNECTIONS_FIELD_NUMBER: _builtins.int
@@ -416,6 +428,8 @@ Global___ListConnectionsResponse: _TypeAlias = ListConnectionsResponse  # noqa: 
 
 @_typing.final
 class UpdateConnectionRequest(_message.Message):
+    """Changes a connection; only what the mask names is read."""
+
     DESCRIPTOR: _descriptor.Descriptor
 
     GUILD_ID_FIELD_NUMBER: _builtins.int
@@ -458,6 +472,8 @@ Global___UpdateConnectionRequest: _TypeAlias = UpdateConnectionRequest  # noqa: 
 
 @_typing.final
 class UpdateConnectionResponse(_message.Message):
+    """The connection after the change."""
+
     DESCRIPTOR: _descriptor.Descriptor
 
     CONNECTION_FIELD_NUMBER: _builtins.int
@@ -480,6 +496,8 @@ Global___UpdateConnectionResponse: _TypeAlias = UpdateConnectionResponse  # noqa
 
 @_typing.final
 class RotateSecretRequest(_message.Message):
+    """Asks for a new secret for a connection."""
+
     DESCRIPTOR: _descriptor.Descriptor
 
     GUILD_ID_FIELD_NUMBER: _builtins.int
@@ -504,6 +522,8 @@ Global___RotateSecretRequest: _TypeAlias = RotateSecretRequest  # noqa: Y015
 
 @_typing.final
 class RotateSecretResponse(_message.Message):
+    """The connection and its new secret; the bot shows the secret to the admin once."""
+
     DESCRIPTOR: _descriptor.Descriptor
 
     CONNECTION_FIELD_NUMBER: _builtins.int
@@ -530,6 +550,8 @@ Global___RotateSecretResponse: _TypeAlias = RotateSecretResponse  # noqa: Y015
 
 @_typing.final
 class DeleteConnectionRequest(_message.Message):
+    """Asks to delete a connection."""
+
     DESCRIPTOR: _descriptor.Descriptor
 
     GUILD_ID_FIELD_NUMBER: _builtins.int
@@ -554,6 +576,8 @@ Global___DeleteConnectionRequest: _TypeAlias = DeleteConnectionRequest  # noqa: 
 
 @_typing.final
 class DeleteConnectionResponse(_message.Message):
+    """The deleted connection, so that the bot can delete its webhook."""
+
     DESCRIPTOR: _descriptor.Descriptor
 
     CONNECTION_FIELD_NUMBER: _builtins.int
@@ -576,6 +600,8 @@ Global___DeleteConnectionResponse: _TypeAlias = DeleteConnectionResponse  # noqa
 
 @_typing.final
 class WatchConnectionProblemsRequest(_message.Message):
+    """Opens the stream of problems for the shards of the calling process."""
+
     DESCRIPTOR: _descriptor.Descriptor
 
     SHARDS_FIELD_NUMBER: _builtins.int
@@ -598,6 +624,8 @@ Global___WatchConnectionProblemsRequest: _TypeAlias = WatchConnectionProblemsReq
 
 @_typing.final
 class WatchConnectionProblemsResponse(_message.Message):
+    """One message of the stream: a problem, or the end of the snapshot."""
+
     DESCRIPTOR: _descriptor.Descriptor
 
     PROBLEM_FIELD_NUMBER: _builtins.int
@@ -624,6 +652,8 @@ Global___WatchConnectionProblemsResponse: _TypeAlias = WatchConnectionProblemsRe
 
 @_typing.final
 class ConfirmConnectionProblemRequest(_message.Message):
+    """Tells the hub that the bot has dealt with a problem."""
+
     DESCRIPTOR: _descriptor.Descriptor
 
     GUILD_ID_FIELD_NUMBER: _builtins.int
@@ -648,6 +678,8 @@ Global___ConfirmConnectionProblemRequest: _TypeAlias = ConfirmConnectionProblemR
 
 @_typing.final
 class ConfirmConnectionProblemResponse(_message.Message):
+    """Empty on success; there is nothing to return once the problem is gone."""
+
     DESCRIPTOR: _descriptor.Descriptor
 
     def __init__(

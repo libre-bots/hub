@@ -26,11 +26,6 @@ type releaseEvent struct {
 	Sender     user       `json:"sender"`
 }
 
-func (e *releaseEvent) supported() bool {
-	_, ok := releaseTexts[e.Action]
-	return ok
-}
-
 func (e *releaseEvent) Facts() Facts {
 	return Facts{Action: e.Action, Repository: e.Repository.Name, Sender: e.Sender.Login}
 }

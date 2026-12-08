@@ -30,7 +30,7 @@ WITH due AS MATERIALIZED (
     FROM due WHERE q.id = due.id
     RETURNING q.id, q.connection_id, q.message, q.attempts
 )
-SELECT cl.id, cl.connection_id, cl.message, cl.attempts, c.webhook_id, c.webhook_token
+SELECT cl.id, cl.connection_id, cl.message, cl.attempts, c.webhook_id, c.webhook_token, c.webhook_revision
 FROM claimed cl
 JOIN tools_github_connections c ON c.id = cl.connection_id
 `
@@ -43,12 +43,13 @@ type ClaimGitHubMessageParams struct {
 }
 
 type ClaimGitHubMessageRow struct {
-	ID           int64
-	ConnectionID string
-	Message      []byte
-	Attempts     int32
-	WebhookID    int64
-	WebhookToken []byte
+	ID              int64
+	ConnectionID    string
+	Message         []byte
+	Attempts        int32
+	WebhookID       int64
+	WebhookToken    []byte
+	WebhookRevision int32
 }
 
 func (q *Queries) ClaimGitHubMessage(ctx context.Context, arg ClaimGitHubMessageParams) (ClaimGitHubMessageRow, error) {
@@ -66,6 +67,7 @@ func (q *Queries) ClaimGitHubMessage(ctx context.Context, arg ClaimGitHubMessage
 		&i.Attempts,
 		&i.WebhookID,
 		&i.WebhookToken,
+		&i.WebhookRevision,
 	)
 	return i, err
 }
@@ -173,13 +175,24 @@ func (q *Queries) InsertGitHubDelivery(ctx context.Context, arg InsertGitHubDeli
 	return result.RowsAffected(), nil
 }
 
+const lockGitHubConnectionSecret = `-- name: LockGitHubConnectionSecret :one
+SELECT secret FROM tools_github_connections WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockGitHubConnectionSecret(ctx context.Context, id string) ([]byte, error) {
+	row := q.db.QueryRow(ctx, lockGitHubConnectionSecret, id)
+	var secret []byte
+	err := row.Scan(&secret)
+	return secret, err
+}
+
 const pauseGitHubConnection = `-- name: PauseGitHubConnection :many
 WITH paused AS (
     UPDATE tools_github_connections c SET
         status = 'paused',
         pause_reason = $1::tools_github_problem_kind,
         updated_at = $2
-    WHERE c.id = $3 AND c.webhook_id = $4 AND c.status <> 'paused'
+    WHERE c.id = $3 AND c.webhook_revision = $4 AND c.status <> 'paused'
     RETURNING c.id AS connection_id, c.channel_id, c.guild_id
 ), recorded AS (
     INSERT INTO tools_github_problems (connection_id, channel_id, kind, created_at)
@@ -190,10 +203,10 @@ SELECT paused.guild_id FROM paused JOIN recorded ON recorded.connection_id = pau
 `
 
 type PauseGitHubConnectionParams struct {
-	Kind         ToolsGithubProblemKind
-	Now          time.Time
-	ConnectionID string
-	WebhookID    int64
+	Kind            ToolsGithubProblemKind
+	Now             time.Time
+	ConnectionID    string
+	WebhookRevision int32
 }
 
 func (q *Queries) PauseGitHubConnection(ctx context.Context, arg PauseGitHubConnectionParams) ([]int64, error) {
@@ -201,7 +214,7 @@ func (q *Queries) PauseGitHubConnection(ctx context.Context, arg PauseGitHubConn
 		arg.Kind,
 		arg.Now,
 		arg.ConnectionID,
-		arg.WebhookID,
+		arg.WebhookRevision,
 	)
 	if err != nil {
 		return nil, err

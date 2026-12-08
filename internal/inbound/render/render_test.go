@@ -228,7 +228,7 @@ func TestUnsupportedEventsAndActionsAreNotParsed(t *testing.T) {
 		event   string
 		payload []byte
 	}{
-		{"workflow_run", []byte(`{"action": "completed"}`)},
+		{"workflow_run", changed(t, "workflow_run-completed", func(p map[string]any) { p["action"] = "requested" })},
 		{"star", []byte(`{}`)},
 		{"pull_request", changed(t, "pull_request-opened", func(p map[string]any) { p["action"] = "assigned" })},
 		{"issues", changed(t, "issues-opened", func(p map[string]any) { p["action"] = "pinned" })},
@@ -298,4 +298,24 @@ func TestMessagesStayWithinDiscordsTextLimit(t *testing.T) {
 	})
 	s := show(t, parse(t, "push", payload).Render())
 	require.Len(t, s.texts, 2)
+}
+
+func TestWorkflowRunFailed(t *testing.T) {
+	payload := changed(t, "workflow_run-completed", func(p map[string]any) {
+		p["workflow_run"].(map[string]any)["conclusion"] = "failure"
+	})
+	e := parse(t, "workflow_run", payload)
+	require.Equal(t, render.Facts{
+		Action: "completed", Concludes: true, Conclusion: "failure", Branch: "master", Repository: "octo-repo", Sender: "Codertocat",
+	}, e.Facts())
+	s := show(t, e.Render())
+	require.Equal(t, []string{
+		"The workflow **test** failed on `master` in [octo-org/octo-repo](https://github.com/octo-org/octo-repo)",
+		"Run #163, started by **Codertocat**: build\\(test\\): check workflow run event payload",
+	}, s.texts)
+	require.Equal(t, "View run", s.label)
+	require.Equal(t, "https://github.com/octo-org/octo-repo/actions/runs/289782451", s.url)
+
+	s = show(t, parse(t, "workflow_run", fixture(t, "workflow_run-completed")).Render())
+	require.True(t, strings.HasPrefix(s.texts[0], "The workflow **test** succeeded on "), s.texts[0])
 }

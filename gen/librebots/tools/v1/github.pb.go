@@ -244,14 +244,17 @@ func (x *Webhook) GetToken() string {
 	return ""
 }
 
-// Which GitHub events of an event type are delivered.
+// Which GitHub events of an event type are delivered. The supported events and their actions are: push (no actions);
+// pull_request: opened, closed (merged or not), reopened, edited, ready_for_review, converted_to_draft, synchronize;
+// issues: opened, closed, reopened, edited, deleted; release: published, released, prereleased, created, edited,
+// deleted; workflow_run: completed. UpdateConnection refuses other events and actions with REASON_INVALID_SETTING.
 type EventFilter struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// GitHub's event name, such as push, pull_request, issues, release or workflow_run; lower case and underscores, unique within the filters.
+	// GitHub's event name, one of the supported events; unique within the filters.
 	Event string `protobuf:"bytes,1,opt,name=event,proto3" json:"event,omitempty"`
-	// GitHub's actions of the event that are delivered, such as opened or closed; empty delivers every action. push has no actions.
+	// Supported actions of the event that are delivered; empty delivers every supported action. Always empty for push.
 	Actions []string `protobuf:"bytes,2,rep,name=actions,proto3" json:"actions,omitempty"`
-	// For events with a conclusion, such as workflow_run, the conclusions that are delivered, such as failure; empty delivers every conclusion.
+	// For workflow_run only, GitHub's conclusions that are delivered, such as failure; empty delivers every conclusion.
 	Conclusions   []string `protobuf:"bytes,3,rep,name=conclusions,proto3" json:"conclusions,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -415,7 +418,7 @@ type Connection struct {
 	Filters *Filters `protobuf:"bytes,10,opt,name=filters,proto3" json:"filters,omitempty"`
 	// When the connection was created.
 	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	// When GitHub last sent a delivery with a valid signature; absent until the first.
+	// When the hub last recorded a new delivery with a valid signature; a repeated delivery does not count. Absent until the first.
 	LastDeliveryAt *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=last_delivery_at,json=lastDeliveryAt,proto3" json:"last_delivery_at,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
@@ -635,6 +638,7 @@ func (x *ConnectionProblem) GetCreatedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+// Asks for a new connection that posts through the given webhook.
 type CreateConnectionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The guild the connection belongs to.
@@ -689,6 +693,7 @@ func (x *CreateConnectionRequest) GetWebhook() *Webhook {
 	return nil
 }
 
+// The new connection and its secret; the bot shows both to the admin once.
 type CreateConnectionResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The new connection, waiting for the ping, with the default filters: pushes to the default branch, pull requests opened and closed (merged or not), issues opened and closed, releases published and failed workflow runs.
@@ -743,6 +748,7 @@ func (x *CreateConnectionResponse) GetSecret() string {
 	return ""
 }
 
+// Asks for every connection of a guild.
 type ListConnectionsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The guild whose connections are listed.
@@ -788,6 +794,7 @@ func (x *ListConnectionsRequest) GetGuildId() uint64 {
 	return 0
 }
 
+// The guild's connections; empty when it has none.
 type ListConnectionsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The guild's connections, oldest first; empty when it has none.
@@ -833,6 +840,7 @@ func (x *ListConnectionsResponse) GetConnections() []*Connection {
 	return nil
 }
 
+// Changes a connection; only what the mask names is read.
 type UpdateConnectionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The guild of the connection.
@@ -914,6 +922,7 @@ func (x *UpdateConnectionRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 	return nil
 }
 
+// The connection after the change.
 type UpdateConnectionResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The connection after the change.
@@ -959,6 +968,7 @@ func (x *UpdateConnectionResponse) GetConnection() *Connection {
 	return nil
 }
 
+// Asks for a new secret for a connection.
 type RotateSecretRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The guild of the connection.
@@ -1013,6 +1023,7 @@ func (x *RotateSecretRequest) GetConnectionId() string {
 	return ""
 }
 
+// The connection and its new secret; the bot shows the secret to the admin once.
 type RotateSecretResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The connection.
@@ -1067,6 +1078,7 @@ func (x *RotateSecretResponse) GetSecret() string {
 	return ""
 }
 
+// Asks to delete a connection.
 type DeleteConnectionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The guild of the connection.
@@ -1121,6 +1133,7 @@ func (x *DeleteConnectionRequest) GetConnectionId() string {
 	return ""
 }
 
+// The deleted connection, so that the bot can delete its webhook.
 type DeleteConnectionResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The deleted connection.
@@ -1166,6 +1179,7 @@ func (x *DeleteConnectionResponse) GetConnection() *Connection {
 	return nil
 }
 
+// Opens the stream of problems for the shards of the calling process.
 type WatchConnectionProblemsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The shards of the calling process; only problems in guilds on them are sent.
@@ -1211,6 +1225,7 @@ func (x *WatchConnectionProblemsRequest) GetShards() *v1.ShardSet {
 	return nil
 }
 
+// One message of the stream: a problem, or the end of the snapshot.
 type WatchConnectionProblemsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// A problem the bot has not confirmed yet; absent on the snapshot_done message.
@@ -1265,6 +1280,7 @@ func (x *WatchConnectionProblemsResponse) GetSnapshotDone() bool {
 	return false
 }
 
+// Tells the hub that the bot has dealt with a problem.
 type ConfirmConnectionProblemRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The guild of the problem's connection.
@@ -1319,6 +1335,7 @@ func (x *ConfirmConnectionProblemRequest) GetProblemId() uint64 {
 	return 0
 }
 
+// Empty on success; there is nothing to return once the problem is gone.
 type ConfirmConnectionProblemResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields

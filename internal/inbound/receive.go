@@ -1,6 +1,7 @@
 package inbound
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -21,7 +22,11 @@ import (
 	"github.com/libre-bots/hub/internal/tools/relay"
 )
 
-var errBudget = errors.New("no room for the payload")
+var (
+	errBudget        = errors.New("no room for the payload")
+	errGone          = errors.New("the connection is gone")
+	errSecretChanged = errors.New("the secret changed")
+)
 
 // requestLimit bounds how long a delivery may wait for the database, so that it cannot hold a connection forever.
 const requestLimit = time.Minute
@@ -42,6 +47,13 @@ func (in *Inbound) receive(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if !connectionID.MatchString(id) {
 		http.NotFound(w, r)
+		return
+	}
+	select {
+	case in.admitted <- struct{}{}:
+		defer func() { <-in.admitted }()
+	default:
+		http.Error(w, "busy, try again", http.StatusServiceUnavailable)
 		return
 	}
 	q := sqlc.New(in.o.Pool)
@@ -154,6 +166,17 @@ func (in *Inbound) receive(w http.ResponseWriter, r *http.Request) {
 	duplicate := false
 	err = pgx.BeginFunc(ctx, in.o.Pool, func(tx pgx.Tx) error {
 		q, now := sqlc.New(tx), in.o.Now()
+		// A rotation between the check above and now must not let the old secret through.
+		current, err := q.LockGitHubConnectionSecret(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errGone
+		}
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(current, conn.Secret) {
+			return errSecretChanged
+		}
 		added, err := q.InsertGitHubDelivery(ctx, sqlc.InsertGitHubDeliveryParams{ConnectionID: id, DeliveryID: delivery, Now: now})
 		if err != nil || added == 0 {
 			duplicate = err == nil
@@ -175,6 +198,10 @@ func (in *Inbound) receive(w http.ResponseWriter, r *http.Request) {
 		return q.QueueGitHubMessage(ctx, sqlc.QueueGitHubMessageParams{ConnectionID: id, Message: encoded, Now: now})
 	})
 	switch {
+	case errors.Is(err, errGone):
+		http.NotFound(w, r)
+	case errors.Is(err, errSecretChanged):
+		http.Error(w, "invalid signature", http.StatusUnauthorized)
 	case err != nil:
 		in.fail(w, "record the delivery", id, err)
 	case duplicate:

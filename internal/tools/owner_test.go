@@ -54,7 +54,7 @@ func connect(t *testing.T, env *testkit.Env, c toolsv1.GitHubServiceClient, guil
 	_, err = q.InsertGitHubDelivery(ctx, sqlc.InsertGitHubDeliveryParams{ConnectionID: id, DeliveryID: "d", Now: env.Clock.Now()})
 	require.NoError(t, err)
 	_, err = q.PauseGitHubConnection(ctx, sqlc.PauseGitHubConnectionParams{
-		ConnectionID: id, WebhookID: 20, Kind: sqlc.ToolsGithubProblemKindWebhookGone, Now: env.Clock.Now(),
+		ConnectionID: id, WebhookRevision: 0, Kind: sqlc.ToolsGithubProblemKindWebhookGone, Now: env.Clock.Now(),
 	})
 	require.NoError(t, err)
 	return id

@@ -13,7 +13,7 @@ import (
 const deleteGitHubConnection = `-- name: DeleteGitHubConnection :one
 DELETE FROM tools_github_connections
 WHERE guild_id = $1 AND id = $2
-RETURNING id, guild_id, channel_id, webhook_id, webhook_token, secret, target_kind, target, filters, status, pause_reason, created_at, updated_at, last_delivery_at
+RETURNING id, guild_id, channel_id, webhook_id, webhook_token, webhook_revision, secret, target_kind, target, filters, status, pause_reason, created_at, updated_at, last_delivery_at
 `
 
 type DeleteGitHubConnectionParams struct {
@@ -30,6 +30,7 @@ func (q *Queries) DeleteGitHubConnection(ctx context.Context, arg DeleteGitHubCo
 		&i.ChannelID,
 		&i.WebhookID,
 		&i.WebhookToken,
+		&i.WebhookRevision,
 		&i.Secret,
 		&i.TargetKind,
 		&i.Target,
@@ -76,7 +77,7 @@ VALUES (
     $1, $2, $3, $4, $5,
     $6, $7, $8, $8
 )
-RETURNING id, guild_id, channel_id, webhook_id, webhook_token, secret, target_kind, target, filters, status, pause_reason, created_at, updated_at, last_delivery_at
+RETURNING id, guild_id, channel_id, webhook_id, webhook_token, webhook_revision, secret, target_kind, target, filters, status, pause_reason, created_at, updated_at, last_delivery_at
 `
 
 type InsertGitHubConnectionParams struct {
@@ -108,6 +109,7 @@ func (q *Queries) InsertGitHubConnection(ctx context.Context, arg InsertGitHubCo
 		&i.ChannelID,
 		&i.WebhookID,
 		&i.WebhookToken,
+		&i.WebhookRevision,
 		&i.Secret,
 		&i.TargetKind,
 		&i.Target,
@@ -122,7 +124,7 @@ func (q *Queries) InsertGitHubConnection(ctx context.Context, arg InsertGitHubCo
 }
 
 const listGitHubConnections = `-- name: ListGitHubConnections :many
-SELECT id, guild_id, channel_id, webhook_id, webhook_token, secret, target_kind, target, filters, status, pause_reason, created_at, updated_at, last_delivery_at FROM tools_github_connections
+SELECT id, guild_id, channel_id, webhook_id, webhook_token, webhook_revision, secret, target_kind, target, filters, status, pause_reason, created_at, updated_at, last_delivery_at FROM tools_github_connections
 WHERE guild_id = $1
 ORDER BY created_at, id
 `
@@ -142,6 +144,7 @@ func (q *Queries) ListGitHubConnections(ctx context.Context, guildID int64) ([]T
 			&i.ChannelID,
 			&i.WebhookID,
 			&i.WebhookToken,
+			&i.WebhookRevision,
 			&i.Secret,
 			&i.TargetKind,
 			&i.Target,
@@ -216,7 +219,7 @@ func (q *Queries) ListGitHubProblemsOnShards(ctx context.Context, arg ListGitHub
 }
 
 const lockGitHubConnection = `-- name: LockGitHubConnection :one
-SELECT id, guild_id, channel_id, webhook_id, webhook_token, secret, target_kind, target, filters, status, pause_reason, created_at, updated_at, last_delivery_at FROM tools_github_connections
+SELECT id, guild_id, channel_id, webhook_id, webhook_token, webhook_revision, secret, target_kind, target, filters, status, pause_reason, created_at, updated_at, last_delivery_at FROM tools_github_connections
 WHERE guild_id = $1 AND id = $2
 FOR UPDATE
 `
@@ -235,6 +238,7 @@ func (q *Queries) LockGitHubConnection(ctx context.Context, arg LockGitHubConnec
 		&i.ChannelID,
 		&i.WebhookID,
 		&i.WebhookToken,
+		&i.WebhookRevision,
 		&i.Secret,
 		&i.TargetKind,
 		&i.Target,
@@ -251,7 +255,7 @@ func (q *Queries) LockGitHubConnection(ctx context.Context, arg LockGitHubConnec
 const setGitHubConnectionFilters = `-- name: SetGitHubConnectionFilters :one
 UPDATE tools_github_connections SET filters = $1, updated_at = $2
 WHERE id = $3
-RETURNING id, guild_id, channel_id, webhook_id, webhook_token, secret, target_kind, target, filters, status, pause_reason, created_at, updated_at, last_delivery_at
+RETURNING id, guild_id, channel_id, webhook_id, webhook_token, webhook_revision, secret, target_kind, target, filters, status, pause_reason, created_at, updated_at, last_delivery_at
 `
 
 type SetGitHubConnectionFiltersParams struct {
@@ -269,6 +273,7 @@ func (q *Queries) SetGitHubConnectionFilters(ctx context.Context, arg SetGitHubC
 		&i.ChannelID,
 		&i.WebhookID,
 		&i.WebhookToken,
+		&i.WebhookRevision,
 		&i.Secret,
 		&i.TargetKind,
 		&i.Target,
@@ -285,7 +290,7 @@ func (q *Queries) SetGitHubConnectionFilters(ctx context.Context, arg SetGitHubC
 const setGitHubConnectionSecret = `-- name: SetGitHubConnectionSecret :one
 UPDATE tools_github_connections SET secret = $1, updated_at = $2
 WHERE guild_id = $3 AND id = $4
-RETURNING id, guild_id, channel_id, webhook_id, webhook_token, secret, target_kind, target, filters, status, pause_reason, created_at, updated_at, last_delivery_at
+RETURNING id, guild_id, channel_id, webhook_id, webhook_token, webhook_revision, secret, target_kind, target, filters, status, pause_reason, created_at, updated_at, last_delivery_at
 `
 
 type SetGitHubConnectionSecretParams struct {
@@ -309,6 +314,7 @@ func (q *Queries) SetGitHubConnectionSecret(ctx context.Context, arg SetGitHubCo
 		&i.ChannelID,
 		&i.WebhookID,
 		&i.WebhookToken,
+		&i.WebhookRevision,
 		&i.Secret,
 		&i.TargetKind,
 		&i.Target,
@@ -327,11 +333,12 @@ UPDATE tools_github_connections SET
     channel_id = $1,
     webhook_id = $2,
     webhook_token = $3,
+    webhook_revision = webhook_revision + 1,
     status = CASE WHEN target IS NULL THEN 'waiting_for_ping' ELSE 'active' END::tools_github_status,
     pause_reason = NULL,
     updated_at = $4
 WHERE id = $5
-RETURNING id, guild_id, channel_id, webhook_id, webhook_token, secret, target_kind, target, filters, status, pause_reason, created_at, updated_at, last_delivery_at
+RETURNING id, guild_id, channel_id, webhook_id, webhook_token, webhook_revision, secret, target_kind, target, filters, status, pause_reason, created_at, updated_at, last_delivery_at
 `
 
 type SetGitHubConnectionWebhookParams struct {
@@ -357,6 +364,7 @@ func (q *Queries) SetGitHubConnectionWebhook(ctx context.Context, arg SetGitHubC
 		&i.ChannelID,
 		&i.WebhookID,
 		&i.WebhookToken,
+		&i.WebhookRevision,
 		&i.Secret,
 		&i.TargetKind,
 		&i.Target,

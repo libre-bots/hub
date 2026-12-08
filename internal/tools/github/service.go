@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -40,7 +41,7 @@ var (
 
 	webhookToken = regexp.MustCompile(`^[A-Za-z0-9_-]{1,100}$`)
 	connectionID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
-	eventName    = regexp.MustCompile(`^[a-z_]{1,64}$`)
+	conclusion   = regexp.MustCompile(`^[a-z_]{1,64}$`)
 )
 
 // Options configure the GitHub relay on the hub's side.
@@ -125,18 +126,22 @@ func validateEvents(events []*toolsv1.EventFilter) error {
 	}
 	seen := make(map[string]bool, len(events))
 	for _, e := range events {
-		if !eventName.MatchString(e.GetEvent()) || seen[e.Event] {
-			return invalid(hubv1.Reason_REASON_INVALID_SETTING, "invalid or repeated event")
+		kind, supported := relay.Events[e.GetEvent()]
+		if !supported || seen[e.Event] {
+			return invalid(hubv1.Reason_REASON_INVALID_SETTING, "unsupported or repeated event")
 		}
 		seen[e.Event] = true
-		for _, names := range [][]string{e.Actions, e.Conclusions} {
-			if len(names) > maxNames {
-				return invalid(hubv1.Reason_REASON_INVALID_SETTING, "too many actions or conclusions")
+		for _, action := range e.Actions {
+			if !slices.Contains(kind.Actions, action) {
+				return invalid(hubv1.Reason_REASON_INVALID_SETTING, "unsupported action")
 			}
-			for _, name := range names {
-				if !eventName.MatchString(name) {
-					return invalid(hubv1.Reason_REASON_INVALID_SETTING, "invalid action or conclusion")
-				}
+		}
+		if len(e.Conclusions) > 0 && !kind.Concludes || len(e.Conclusions) > maxNames {
+			return invalid(hubv1.Reason_REASON_INVALID_SETTING, "conclusions for an event without them, or too many")
+		}
+		for _, name := range e.Conclusions {
+			if !conclusion.MatchString(name) {
+				return invalid(hubv1.Reason_REASON_INVALID_SETTING, "invalid conclusion")
 			}
 		}
 	}

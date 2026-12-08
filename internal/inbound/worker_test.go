@@ -88,7 +88,11 @@ func TestWorkersFinishTheMessageTheyAreSending(t *testing.T) {
 		defer close(done)
 		f.in.Run(ctx)
 	}()
-	<-started
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the message was not sent")
+	}
 	cancel()
 	select {
 	case <-done:
@@ -231,7 +235,7 @@ func TestAPauseForAReplacedWebhookIsIgnored(t *testing.T) {
 	f.connect(t, "conn", 1, relay.DefaultFilters())
 	f.queue(t, "conn", `{"n": 1}`)
 	f.discord.respond = func(string, int) (int, http.Header, string) {
-		_, err := f.pool.Exec(context.Background(), "UPDATE tools_github_connections SET webhook_id = 9 WHERE id = 'conn'")
+		_, err := f.pool.Exec(context.Background(), "UPDATE tools_github_connections SET webhook_id = 9, webhook_revision = webhook_revision + 1 WHERE id = 'conn'")
 		require.NoError(t, err)
 		return http.StatusNotFound, nil, ""
 	}
@@ -251,7 +255,7 @@ func TestAMessageDiscordRefusesIsDropped(t *testing.T) {
 	require.Equal(t, []queued{{Message: `{"n": 2}`, NextAttemptAt: f.clock.Now()}}, f.queued(t, "conn"))
 }
 
-func TestMessagesOlderThanADayAreDropped(t *testing.T) {
+func TestMessagesOlderThanTheMaxAgeAreDropped(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()
 	f.connect(t, "conn", 1, relay.DefaultFilters())
@@ -262,11 +266,13 @@ func TestMessagesOlderThanADayAreDropped(t *testing.T) {
 	f.queue(t, "conn", `{"n": 2}`)
 	_, err = sqlc.New(f.pool).InsertGitHubDelivery(ctx, sqlc.InsertGitHubDeliveryParams{ConnectionID: "conn", DeliveryID: "new", Now: f.clock.Now()})
 	require.NoError(t, err)
-	f.clock.Advance(23 * time.Hour)
+	f.clock.Advance(relay.MaxAge - time.Hour)
 
 	require.False(t, f.deliverNext(t), "an expired message holds the connection until the sweep")
-	require.NoError(t, f.in.sweepOnce(ctx))
-	require.Equal(t, []queued{{Message: `{"n": 2}`, NextAttemptAt: f.clock.Now().Add(-23 * time.Hour)}}, f.queued(t, "conn"))
+	dropped, err := Sweep(ctx, f.pool, f.clock.Now())
+	require.NoError(t, err)
+	require.EqualValues(t, 1, dropped)
+	require.Equal(t, []queued{{Message: `{"n": 2}`, NextAttemptAt: f.clock.Now().Add(time.Hour - relay.MaxAge)}}, f.queued(t, "conn"))
 	var deliveries []string
 	rows, err := f.pool.Query(ctx, "SELECT delivery_id FROM tools_github_deliveries")
 	require.NoError(t, err)
@@ -352,10 +358,10 @@ func TestAPauseIsReportedWithItsGuild(t *testing.T) {
 	require.Equal(t, []uint64{testGuild}, guilds)
 	_, err := f.pool.Exec(context.Background(), "UPDATE tools_github_connections SET status = 'active', pause_reason = NULL WHERE id = 'conn'")
 	require.NoError(t, err)
-	_, err = f.pool.Exec(context.Background(), "UPDATE tools_github_connections SET webhook_id = 2 WHERE id = 'conn'")
+	_, err = f.pool.Exec(context.Background(), "UPDATE tools_github_connections SET webhook_id = 2, webhook_revision = webhook_revision + 1 WHERE id = 'conn'")
 	require.NoError(t, err)
 	f.discord.respond = func(string, int) (int, http.Header, string) {
-		_, err := f.pool.Exec(context.Background(), "UPDATE tools_github_connections SET webhook_id = 3 WHERE id = 'conn'")
+		_, err := f.pool.Exec(context.Background(), "UPDATE tools_github_connections SET webhook_id = 3, webhook_revision = webhook_revision + 1 WHERE id = 'conn'")
 		require.NoError(t, err)
 		return http.StatusNotFound, nil, ""
 	}
@@ -378,4 +384,18 @@ func TestAClaimOfAStoppedWorkerIsTakenOverAfterItsLease(t *testing.T) {
 	require.True(t, f.deliverNext(t))
 	require.True(t, f.deliverNext(t))
 	require.Empty(t, f.queued(t, "conn"))
+}
+
+func TestAShorterGlobalRateLimitKeepsTheLongerPause(t *testing.T) {
+	f := setup(t)
+	f.connect(t, "conn", 1, relay.DefaultFilters())
+	f.queue(t, "conn", `{"n": 1}`)
+	later := time.Now().Add(time.Hour).UnixNano()
+	f.in.pausedUntil.Store(later)
+	f.discord.respond = func(string, int) (int, http.Header, string) {
+		return http.StatusTooManyRequests, nil, `{"retry_after": 0.1, "global": true}`
+	}
+
+	require.True(t, f.deliverNext(t))
+	require.Equal(t, later, f.in.pausedUntil.Load())
 }

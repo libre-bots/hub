@@ -163,11 +163,11 @@ func TestLoad(t *testing.T) {
 		{
 			name: "inbound settings",
 			env: map[string]string{
-				"DATABASE_URL": "postgres://y", "HUB_PUBLIC_URL": "https://relay.example.org/hooks/",
+				"DATABASE_URL": "postgres://y", "HUB_PUBLIC_URL": "https://relay.example.org/",
 				"HUB_ENCRYPTION_KEY_FILE": "/run/secrets/key", "HUB_BOT_TOKENS": "tools=" + hashA,
 			},
 			check: func(t *testing.T, cfg config) {
-				require.Equal(t, "https://relay.example.org/hooks", cfg.PublicURL)
+				require.Equal(t, "https://relay.example.org", cfg.PublicURL)
 				require.Equal(t, bytes.Repeat([]byte{0xab}, 32), cfg.Key)
 			},
 		},
@@ -228,6 +228,11 @@ func TestLoad(t *testing.T) {
 			name:    "public url without scheme",
 			env:     map[string]string{"DATABASE_URL": "postgres://y", "HUB_PUBLIC_URL": "relay.example.org"},
 			wantErr: "HUB_PUBLIC_URL",
+		},
+		{
+			name:    "public url with a path",
+			env:     map[string]string{"DATABASE_URL": "postgres://y", "HUB_PUBLIC_URL": "https://example.org/relay"},
+			wantErr: "HUB_PUBLIC_URL: must not have a path",
 		},
 		{
 			name:    "public url with query",

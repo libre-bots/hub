@@ -67,6 +67,10 @@ func TestUpdateConnectionRejectsInvalidMasksAndFilters(t *testing.T) {
 		{"empty event", &toolsv1.Filters{Events: []*toolsv1.EventFilter{{}}}, []string{"filters"}},
 		{"repeated event", &toolsv1.Filters{Events: []*toolsv1.EventFilter{{Event: "push"}, {Event: "push"}}}, []string{"filters.events"}},
 		{"invalid action", &toolsv1.Filters{Events: []*toolsv1.EventFilter{{Event: "issues", Actions: []string{"open ed"}}}}, []string{"filters.events"}},
+		{"unsupported event", &toolsv1.Filters{Events: []*toolsv1.EventFilter{{Event: "star"}}}, []string{"filters.events"}},
+		{"unsupported action", &toolsv1.Filters{Events: []*toolsv1.EventFilter{{Event: "pull_request", Actions: []string{"labeled"}}}}, []string{"filters.events"}},
+		{"action on push", &toolsv1.Filters{Events: []*toolsv1.EventFilter{{Event: "push", Actions: []string{"opened"}}}}, []string{"filters.events"}},
+		{"conclusions without them", &toolsv1.Filters{Events: []*toolsv1.EventFilter{{Event: "issues", Conclusions: []string{"failure"}}}}, []string{"filters.events"}},
 		{"invalid conclusion", &toolsv1.Filters{Events: []*toolsv1.EventFilter{{Event: "workflow_run", Conclusions: []string{""}}}}, []string{"filters.events"}},
 		{"empty branch", &toolsv1.Filters{Branches: []string{""}}, []string{"filters.branches"}},
 		{"long label", &toolsv1.Filters{Labels: []string{strings.Repeat("a", 256)}}, []string{"filters.labels"}},
@@ -100,6 +104,10 @@ func TestANewWebhookEndsAPauseAndRemovesTheProblems(t *testing.T) {
 	require.EqualValues(t, 102, updated.ChannelId)
 	require.EqualValues(t, 202, updated.WebhookId)
 	require.Zero(t, f.count(t, "tools_github_problems", conn.Id))
+	var revision int
+	require.NoError(t, f.env.Pool.QueryRow(context.Background(),
+		"SELECT webhook_revision FROM tools_github_connections WHERE id = $1", conn.Id).Scan(&revision))
+	require.Equal(t, 1, revision)
 	token, err := f.box.Open(f.stored(t, conn.Id).WebhookToken, relay.TokenName(conn.Id))
 	require.NoError(t, err)
 	require.Equal(t, webhook(2).Token, string(token))

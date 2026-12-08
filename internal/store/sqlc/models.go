@@ -618,20 +618,21 @@ type StatsDaily struct {
 }
 
 type ToolsGithubConnection struct {
-	ID             string
-	GuildID        int64
-	ChannelID      int64
-	WebhookID      int64
-	WebhookToken   []byte
-	Secret         []byte
-	TargetKind     *ToolsGithubTargetKind
-	Target         *string
-	Filters        []byte
-	Status         ToolsGithubStatus
-	PauseReason    *ToolsGithubProblemKind
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	LastDeliveryAt *time.Time
+	ID              string
+	GuildID         int64
+	ChannelID       int64
+	WebhookID       int64
+	WebhookToken    []byte
+	WebhookRevision int32
+	Secret          []byte
+	TargetKind      *ToolsGithubTargetKind
+	Target          *string
+	Filters         []byte
+	Status          ToolsGithubStatus
+	PauseReason     *ToolsGithubProblemKind
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	LastDeliveryAt  *time.Time
 }
 
 type ToolsGithubDelivery struct {

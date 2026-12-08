@@ -78,8 +78,11 @@ func (f fixture) stored(t *testing.T, id string) sqlc.ToolsGithubConnection {
 
 func (f fixture) pause(t *testing.T, conn *toolsv1.Connection) {
 	t.Helper()
+	var revision int32
+	require.NoError(t, f.env.Pool.QueryRow(context.Background(),
+		"SELECT webhook_revision FROM tools_github_connections WHERE id = $1", conn.Id).Scan(&revision))
 	guilds, err := sqlc.New(f.env.Pool).PauseGitHubConnection(context.Background(), sqlc.PauseGitHubConnectionParams{
-		ConnectionID: conn.Id, WebhookID: int64(conn.WebhookId), Kind: sqlc.ToolsGithubProblemKindWebhookGone, Now: f.env.Clock.Now(),
+		ConnectionID: conn.Id, WebhookRevision: revision, Kind: sqlc.ToolsGithubProblemKindWebhookGone, Now: f.env.Clock.Now(),
 	})
 	require.NoError(t, err)
 	require.Equal(t, []int64{int64(conn.GuildId)}, guilds)

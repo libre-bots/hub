@@ -157,8 +157,17 @@ type delivery struct {
 
 func (f *fixture) deliver(t *testing.T, connection string, d delivery) (int, string) {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodPost, f.url+"/github/"+connection, bytes.NewReader(d.body))
+	status, answer, err := f.send(connection, d)
 	require.NoError(t, err)
+	return status, answer
+}
+
+// send is deliver for other goroutines than the test's own: it reports errors instead of failing the test.
+func (f *fixture) send(connection string, d delivery) (int, string, error) {
+	req, err := http.NewRequest(http.MethodPost, f.url+"/github/"+connection, bytes.NewReader(d.body))
+	if err != nil {
+		return 0, "", err
+	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-GitHub-Event", d.event)
 	req.Header.Set("X-GitHub-Delivery", d.id)
@@ -167,12 +176,19 @@ func (f *fixture) deliver(t *testing.T, connection string, d delivery) (int, str
 		key = secret
 	}
 	req.Header.Set("X-Hub-Signature-256", sign(d.body, key))
-	resp, err := http.DefaultClient.Do(req)
-	require.NoError(t, err)
+	client := &http.Client{Timeout: 20 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, "", err
+	}
 	defer func() { _ = resp.Body.Close() }()
 	answer, err := io.ReadAll(resp.Body)
-	require.NoError(t, err)
-	return resp.StatusCode, string(answer)
+	return resp.StatusCode, string(answer), err
+}
+
+type sendResult struct {
+	status int
+	err    error
 }
 
 func (f *fixture) queue(t *testing.T, connection string, messages ...string) {

@@ -12,6 +12,7 @@ import (
 	"os"
 	"runtime/debug"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -144,7 +145,10 @@ func serve(ctx context.Context, getenv func(string) string, stderr io.Writer) er
 	jobsDone := make(chan struct{})
 	go func() {
 		defer close(jobsDone)
-		runJobs(jobCtx, logger, pool, srv, bots, now)
+		var wg sync.WaitGroup
+		wg.Go(func() { runJobs(jobCtx, logger, pool, srv, bots, now) })
+		wg.Go(func() { runRelaySweep(jobCtx, logger, pool, now) })
+		wg.Wait()
 	}()
 
 	relayCtx, stopRelay := context.WithCancel(ctx)
@@ -228,6 +232,27 @@ func guarded(logger *slog.Logger, job string, f func()) {
 		}
 	}()
 	f()
+}
+
+// runRelaySweep runs even without the HTTP listener, so that queued messages never outlive a day.
+func runRelaySweep(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool, now func() time.Time) {
+	ticker := time.NewTicker(relay.SweepEvery)
+	defer ticker.Stop()
+	for {
+		guarded(logger, "relay sweep", func() {
+			dropped, err := inbound.Sweep(ctx, pool, now())
+			if err != nil && ctx.Err() == nil {
+				logger.Error("relay sweep failed", "error", err)
+			} else if err == nil && dropped > 0 {
+				logger.Warn("dropped relay messages that could not be posted in time", "count", dropped)
+			}
+		})
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
 func runJobs(

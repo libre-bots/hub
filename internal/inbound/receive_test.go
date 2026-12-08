@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"sync"
@@ -148,7 +149,7 @@ func TestUnknownPausedAndLeftConnectionsAreNotFound(t *testing.T) {
 	}
 
 	_, err := sqlc.New(f.pool).PauseGitHubConnection(context.Background(), sqlc.PauseGitHubConnectionParams{
-		ConnectionID: "conn", WebhookID: 1, Kind: sqlc.ToolsGithubProblemKindWebhookGone, Now: f.clock.Now(),
+		ConnectionID: "conn", WebhookRevision: 0, Kind: sqlc.ToolsGithubProblemKindWebhookGone, Now: f.clock.Now(),
 	})
 	require.NoError(t, err)
 	status, _ := f.deliver(t, "conn", d)
@@ -206,22 +207,39 @@ func TestManySmallDeliveriesAreAcceptedAtOnce(t *testing.T) {
 	queueWait = 50 * time.Millisecond
 	t.Cleanup(func() { queueWait = saved })
 
-	const n = 40
-	statuses := make(chan int, n)
+	const n = maxAdmitted
+	results := make(chan sendResult, n)
 	var wg sync.WaitGroup
 	for i := range n {
 		wg.Go(func() {
-			status, _ := f.deliver(t, "conn", delivery{event: "issues", id: fmt.Sprintf("d-%d", i), body: payload(t, "issues-opened")})
-			statuses <- status
+			status, _, err := f.send("conn", delivery{event: "issues", id: fmt.Sprintf("d-%d", i), body: payload(t, "issues-opened")})
+			results <- sendResult{status, err}
 		})
 	}
 	wg.Wait()
-	close(statuses)
-	for status := range statuses {
-		require.Equal(t, http.StatusAccepted, status)
+	close(results)
+	for r := range results {
+		require.NoError(t, r.err)
+		require.Equal(t, http.StatusAccepted, r.status)
 	}
 	require.Len(t, f.queued(t, "conn"), n)
 	require.EqualValues(t, bodyBudget, f.in.bodies.free)
+}
+
+func TestDeliveriesBeyondTheAdmissionLimitAreRefusedAtOnce(t *testing.T) {
+	f := setup(t)
+	f.connect(t, "conn", 1, relay.DefaultFilters())
+	for range maxAdmitted {
+		f.in.admitted <- struct{}{}
+	}
+	start := time.Now()
+	status, _ := f.deliver(t, "conn", delivery{event: "ping", id: "d-1", body: payload(t, "ping")})
+	require.Equal(t, http.StatusServiceUnavailable, status)
+	require.Less(t, time.Since(start), time.Second)
+
+	<-f.in.admitted
+	status, _ = f.deliver(t, "conn", delivery{event: "ping", id: "d-1", body: payload(t, "ping")})
+	require.Equal(t, http.StatusAccepted, status)
 }
 
 func TestALargeDeliveryWaitsForRoomAndIsRefusedWhenNoneComes(t *testing.T) {
@@ -237,18 +255,24 @@ func TestALargeDeliveryWaitsForRoomAndIsRefusedWhenNoneComes(t *testing.T) {
 	require.Equal(t, http.StatusServiceUnavailable, status)
 
 	queueWait = 5 * time.Second
-	done := make(chan int, 1)
+	done := make(chan sendResult, 1)
 	go func() {
-		status, _ := f.deliver(t, "conn", delivery{event: "ping", id: "d-1", body: body})
-		done <- status
+		status, _, err := f.send("conn", delivery{event: "ping", id: "d-1", body: body})
+		done <- sendResult{status, err}
 	}()
 	select {
-	case status := <-done:
-		t.Fatalf("answered %d while the budget was full", status)
+	case r := <-done:
+		t.Fatalf("answered %d (%v) while the budget was full", r.status, r.err)
 	case <-time.After(100 * time.Millisecond):
 	}
 	f.in.bodies.release(bodyBudget - int64(len(body)) + 1)
-	require.Equal(t, http.StatusAccepted, <-done)
+	select {
+	case r := <-done:
+		require.NoError(t, r.err)
+		require.Equal(t, http.StatusAccepted, r.status)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the delivery did not finish")
+	}
 	require.EqualValues(t, bodyBudget, f.in.bodies.free)
 }
 
@@ -278,16 +302,21 @@ func TestADeliveryWithoutALengthReservesAsItReads(t *testing.T) {
 func TestAPayloadAnnouncedAboveTheLimitIsRefusedAtOnce(t *testing.T) {
 	f := setup(t)
 	f.connect(t, "conn", 1, relay.DefaultFilters())
-	req, err := http.NewRequest(http.MethodPost, f.url+"/github/conn", strings.NewReader("{}"))
-	require.NoError(t, err)
+	req := httptest.NewRequest(http.MethodPost, "/github/conn", failingBody{t})
 	req.ContentLength = maxPayload + 1
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
-	if err == nil {
-		_ = resp.Body.Close()
-		require.Equal(t, http.StatusRequestEntityTooLarge, resp.StatusCode)
-	}
+	rec := httptest.NewRecorder()
+
+	f.in.Handler().ServeHTTP(rec, req)
+	require.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
 	require.EqualValues(t, bodyBudget, f.in.bodies.free)
+}
+
+type failingBody struct{ t *testing.T }
+
+func (b failingBody) Read([]byte) (int, error) {
+	b.t.Error("the body was read")
+	return 0, io.ErrUnexpectedEOF
 }
 
 func TestHealth(t *testing.T) {
@@ -306,4 +335,58 @@ func changedPayload(t *testing.T, name string, change func(map[string]any)) []by
 	out, err := json.Marshal(p)
 	require.NoError(t, err)
 	return out
+}
+
+func TestFailedWorkflowRunsAreRelayedByDefault(t *testing.T) {
+	f := setup(t)
+	f.connect(t, "conn", 1, relay.DefaultFilters())
+	failed := changedPayload(t, "workflow_run-completed", func(p map[string]any) {
+		p["workflow_run"].(map[string]any)["conclusion"] = "failure"
+	})
+
+	status, _ := f.deliver(t, "conn", delivery{event: "workflow_run", id: "d-1", body: payload(t, "workflow_run-completed")})
+	require.Equal(t, http.StatusOK, status)
+	status, _ = f.deliver(t, "conn", delivery{event: "workflow_run", id: "d-2", body: failed})
+	require.Equal(t, http.StatusAccepted, status)
+	rows := f.queued(t, "conn")
+	require.Len(t, rows, 1)
+	require.Contains(t, rows[0].Message, "The workflow **test** failed on")
+}
+
+func TestASecretRotatedDuringADeliveryRefusesIt(t *testing.T) {
+	f := setup(t)
+	f.connect(t, "conn", 1, relay.DefaultFilters())
+	ctx := context.Background()
+	held, err := f.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = held.Rollback(ctx) }()
+	_, err = held.Exec(ctx, "SELECT 1 FROM tools_github_connections WHERE id = 'conn' FOR UPDATE")
+	require.NoError(t, err)
+
+	done := make(chan sendResult, 1)
+	go func() {
+		status, _, err := f.send("conn", delivery{event: "ping", id: "d-1", body: payload(t, "ping")})
+		done <- sendResult{status, err}
+	}()
+	require.Eventually(t, func() bool {
+		var waiting bool
+		err := f.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE wait_event_type = 'Lock' AND query LIKE '%LockGitHubConnectionSecret%')`).Scan(&waiting)
+		return err == nil && waiting
+	}, 10*time.Second, 10*time.Millisecond)
+	_, err = held.Exec(ctx, "UPDATE tools_github_connections SET secret = $1 WHERE id = 'conn'",
+		f.box.Seal([]byte("rotated"), relay.SecretName("conn")))
+	require.NoError(t, err)
+	require.NoError(t, held.Commit(ctx))
+
+	select {
+	case r := <-done:
+		require.NoError(t, r.err)
+		require.Equal(t, http.StatusUnauthorized, r.status)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the delivery did not finish")
+	}
+	require.Empty(t, f.queued(t, "conn"))
+	status, _ := f.deliver(t, "conn", delivery{event: "ping", id: "d-1", body: payload(t, "ping"), signWith: "rotated"})
+	require.Equal(t, http.StatusAccepted, status)
 }

@@ -14,7 +14,7 @@ service GitHubService {
   rpc CreateConnection(CreateConnectionRequest) returns (CreateConnectionResponse);
   // Returns the connections of the guild, oldest first; empty when it has none. Changes nothing.
   rpc ListConnections(ListConnectionsRequest) returns (ListConnectionsResponse);
-  // Changes the webhook, the filters or both, as named in the mask, and returns the connection. A new webhook ends a pause and removes the connection's problems; messages still waiting go to the new channel. INVALID_ARGUMENT with REASON_INVALID_SETTING for a mask that names nothing or an unknown path, or invalid filters, REASON_INVALID_ID or REASON_INVALID_WEBHOOK for an invalid webhook. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection.
+  // Changes the webhook, the filters or both, as named in the mask, and returns the connection. A new webhook ends a pause and removes the connection's problems; messages still waiting go to the new channel. INVALID_ARGUMENT with REASON_INVALID_SETTING for a mask that names nothing or an unknown path, or invalid filters (including unsupported events and actions), REASON_INVALID_ID or REASON_INVALID_WEBHOOK for an invalid webhook. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection.
   rpc UpdateConnection(UpdateConnectionRequest) returns (UpdateConnectionResponse);
   // Replaces the connection's secret and returns the new one; GitHub's deliveries signed with the old secret are refused from then on. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection.
   rpc RotateSecret(RotateSecretRequest) returns (RotateSecretResponse);
@@ -63,13 +63,16 @@ message Webhook {
   string token = 3;
 }
 
-// Which GitHub events of an event type are delivered.
+// Which GitHub events of an event type are delivered. The supported events and their actions are: push (no actions);
+// pull_request: opened, closed (merged or not), reopened, edited, ready_for_review, converted_to_draft, synchronize;
+// issues: opened, closed, reopened, edited, deleted; release: published, released, prereleased, created, edited,
+// deleted; workflow_run: completed. UpdateConnection refuses other events and actions with REASON_INVALID_SETTING.
 message EventFilter {
-  // GitHub's event name, such as push, pull_request, issues, release or workflow_run; lower case and underscores, unique within the filters.
+  // GitHub's event name, one of the supported events; unique within the filters.
   string event = 1;
-  // GitHub's actions of the event that are delivered, such as opened or closed; empty delivers every action. push has no actions.
+  // Supported actions of the event that are delivered; empty delivers every supported action. Always empty for push.
   repeated string actions = 2;
-  // For events with a conclusion, such as workflow_run, the conclusions that are delivered, such as failure; empty delivers every conclusion.
+  // For workflow_run only, GitHub's conclusions that are delivered, such as failure; empty delivers every conclusion.
   repeated string conclusions = 3;
 }
 
@@ -111,7 +114,7 @@ message Connection {
   Filters filters = 10;
   // When the connection was created.
   google.protobuf.Timestamp created_at = 11;
-  // When GitHub last sent a delivery with a valid signature; absent until the first.
+  // When the hub last recorded a new delivery with a valid signature; a repeated delivery does not count. Absent until the first.
   google.protobuf.Timestamp last_delivery_at = 12;
 }
 
@@ -133,12 +136,14 @@ message ConnectionProblem {
   google.protobuf.Timestamp created_at = 7;
 }
 
+// Asks for a new connection that posts through the given webhook.
 message CreateConnectionRequest {
   // The guild the connection belongs to.
   uint64 guild_id = 1;
   // The webhook the bot created in the receiving channel.
   Webhook webhook = 2;
 }
+// The new connection and its secret; the bot shows both to the admin once.
 message CreateConnectionResponse {
   // The new connection, waiting for the ping, with the default filters: pushes to the default branch, pull requests opened and closed (merged or not), issues opened and closed, releases published and failed workflow runs.
   Connection connection = 1;
@@ -146,15 +151,18 @@ message CreateConnectionResponse {
   string secret = 2;
 }
 
+// Asks for every connection of a guild.
 message ListConnectionsRequest {
   // The guild whose connections are listed.
   uint64 guild_id = 1;
 }
+// The guild's connections; empty when it has none.
 message ListConnectionsResponse {
   // The guild's connections, oldest first; empty when it has none.
   repeated Connection connections = 1;
 }
 
+// Changes a connection; only what the mask names is read.
 message UpdateConnectionRequest {
   // The guild of the connection.
   uint64 guild_id = 1;
@@ -167,17 +175,20 @@ message UpdateConnectionRequest {
   // What changes: webhook, filters for all filters, or one of filters.events, filters.branches, filters.repositories, filters.labels and filters.ignored_users.
   google.protobuf.FieldMask update_mask = 5;
 }
+// The connection after the change.
 message UpdateConnectionResponse {
   // The connection after the change.
   Connection connection = 1;
 }
 
+// Asks for a new secret for a connection.
 message RotateSecretRequest {
   // The guild of the connection.
   uint64 guild_id = 1;
   // The connection whose secret is replaced.
   string connection_id = 2;
 }
+// The connection and its new secret; the bot shows the secret to the admin once.
 message RotateSecretResponse {
   // The connection.
   Connection connection = 1;
@@ -185,21 +196,25 @@ message RotateSecretResponse {
   string secret = 2;
 }
 
+// Asks to delete a connection.
 message DeleteConnectionRequest {
   // The guild of the connection.
   uint64 guild_id = 1;
   // The connection to delete.
   string connection_id = 2;
 }
+// The deleted connection, so that the bot can delete its webhook.
 message DeleteConnectionResponse {
   // The deleted connection.
   Connection connection = 1;
 }
 
+// Opens the stream of problems for the shards of the calling process.
 message WatchConnectionProblemsRequest {
   // The shards of the calling process; only problems in guilds on them are sent.
   librebots.hub.v1.ShardSet shards = 1;
 }
+// One message of the stream: a problem, or the end of the snapshot.
 message WatchConnectionProblemsResponse {
   // A problem the bot has not confirmed yet; absent on the snapshot_done message.
   ConnectionProblem problem = 1;
@@ -207,10 +222,12 @@ message WatchConnectionProblemsResponse {
   bool snapshot_done = 2;
 }
 
+// Tells the hub that the bot has dealt with a problem.
 message ConfirmConnectionProblemRequest {
   // The guild of the problem's connection.
   uint64 guild_id = 1;
   // The problem the bot has dealt with.
   uint64 problem_id = 2;
 }
+// Empty on success; there is nothing to return once the problem is gone.
 message ConfirmConnectionProblemResponse {}

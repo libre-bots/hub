@@ -4,6 +4,9 @@ FROM tools_github_connections c
 JOIN guilds g ON g.bot = sqlc.arg(bot) AND g.guild_id = c.guild_id AND g.left_at IS NULL
 WHERE c.id = sqlc.arg(id);
 
+-- name: LockGitHubConnectionSecret :one
+SELECT secret FROM tools_github_connections WHERE id = sqlc.arg(id) FOR UPDATE;
+
 -- name: GitHubDeliveryExists :one
 SELECT EXISTS (
     SELECT 1 FROM tools_github_deliveries
@@ -50,7 +53,7 @@ WITH due AS MATERIALIZED (
     FROM due WHERE q.id = due.id
     RETURNING q.id, q.connection_id, q.message, q.attempts
 )
-SELECT cl.id, cl.connection_id, cl.message, cl.attempts, c.webhook_id, c.webhook_token
+SELECT cl.id, cl.connection_id, cl.message, cl.attempts, c.webhook_id, c.webhook_token, c.webhook_revision
 FROM claimed cl
 JOIN tools_github_connections c ON c.id = cl.connection_id;
 
@@ -70,7 +73,7 @@ WITH paused AS (
         status = 'paused',
         pause_reason = sqlc.arg(kind)::tools_github_problem_kind,
         updated_at = sqlc.arg(now)
-    WHERE c.id = sqlc.arg(connection_id) AND c.webhook_id = sqlc.arg(webhook_id) AND c.status <> 'paused'
+    WHERE c.id = sqlc.arg(connection_id) AND c.webhook_revision = sqlc.arg(webhook_revision) AND c.status <> 'paused'
     RETURNING c.id AS connection_id, c.channel_id, c.guild_id
 ), recorded AS (
     INSERT INTO tools_github_problems (connection_id, channel_id, kind, created_at)

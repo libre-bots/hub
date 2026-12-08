@@ -20,6 +20,10 @@ const (
 	// bodyBudget bounds the memory that payloads being received may take together.
 	bodyBudget = 100 << 20
 
+	// maxAdmitted bounds the deliveries in progress, so that a flood waits neither on the database nor on goroutines;
+	// small deliveries take milliseconds, so 32 keeps a burst from GitHub flowing.
+	maxAdmitted = 32
+
 	defaultDiscordURL = "https://discord.com/api/v10"
 	defaultPoll       = time.Second
 	requestTimeout    = 15 * time.Second
@@ -52,9 +56,10 @@ type Options struct {
 }
 
 type Inbound struct {
-	o      Options
-	wake   chan struct{}
-	bodies *budget
+	o        Options
+	wake     chan struct{}
+	admitted chan struct{}
+	bodies   *budget
 	// pausedUntil holds the end of a global rate limit in Unix nanoseconds.
 	pausedUntil atomic.Int64
 }
@@ -69,6 +74,7 @@ func New(o Options) *Inbound {
 	if o.Logger == nil {
 		o.Logger = slog.New(slog.DiscardHandler)
 	}
+	o.Logger = o.Logger.With("bot", relay.Bot)
 	if o.Poll == 0 {
 		o.Poll = defaultPoll
 	}
@@ -76,7 +82,7 @@ func New(o Options) *Inbound {
 		o.ProblemRecorded = func(context.Context, uint64) {}
 	}
 	o.Workers = max(o.Workers, 1)
-	return &Inbound{o: o, wake: make(chan struct{}, 1), bodies: newBudget(bodyBudget)}
+	return &Inbound{o: o, wake: make(chan struct{}, 1), admitted: make(chan struct{}, maxAdmitted), bodies: newBudget(bodyBudget)}
 }
 
 // Handler serves POST /github/{id} for GitHub and GET /healthz for the container's health check.

@@ -182,18 +182,24 @@ connections with their waiting messages and problems.
 
 With `HUB_HTTP_ADDR` set, the hub serves `POST /github/<connection id>` for GitHub and `GET /healthz` there, and runs
 the workers that post to Discord, in the same process as the gRPC service. For each delivery it checks the signature
-with the connection's secret before it reads the payload as JSON, drops a delivery it has seen in the last 24 hours,
+with the connection's secret before it reads the payload as JSON, drops a delivery it has seen in the last 23 hours,
 applies the filters, renders a Discord message in English and stores only that message in a queue in Postgres; it
 never stores GitHub's payload. Workers post the queued messages through the Discord webhooks, in order per
 connection. A message Discord rate-limits waits as long as Discord says, one that fails with a server or network error
-is tried again after 5 seconds, then 10, 20 and so on up to 15 minutes, and one that cannot be posted within 24 hours
-is dropped. When Discord no longer knows a webhook, the connection is paused and the tools bot is told.
+is tried again after 5 seconds, then 10, 20 and so on up to 15 minutes, and one that cannot be posted within 23 hours
+is dropped. When Discord no longer knows a webhook, the connection is paused and the tools bot is told. Every 10
+minutes, with or without `HUB_HTTP_ADDR`, the hub deletes what is older than 23 hours, so no message stays longer
+than a day.
 
-The listener cannot take over the hub: a delivery may be at most 25 MiB, GitHub's own limit; the payloads being
-received may hold 100 MiB together, so many small deliveries pass at once and only one that does not fit waits, up to
-10 seconds before it gets 503; headers must arrive within 10 seconds and a whole request within a minute; the relay
-uses its own database pool of `HUB_RELAY_WORKERS` + 4 connections. When the hub stops, the listener finishes its
-requests and each worker the message it is sending.
+The listener cannot take over the hub: at most 32 deliveries are in progress at once and any beyond get 503 at once;
+a delivery may be at most 25 MiB, GitHub's own limit; the payloads being received may hold 100 MiB together, so small
+deliveries pass at once and only one that does not fit waits, up to 10 seconds before it gets 503; headers must
+arrive within 10 seconds and a whole request within a minute; the relay uses its own database pool of
+`HUB_RELAY_WORKERS` + 4 connections.
+
+When the hub stops, the listener and the gRPC service share a 10-second deadline to finish the requests in progress;
+a longer request is cut off, and GitHub records it as failed. Meanwhile each worker finishes the message it is sending,
+which takes at most 25 seconds. A `stop_grace_period` of 60 seconds covers all of it.
 
 Put the listener behind a reverse proxy that terminates TLS and forwards only `/github/` to it, and keep `/healthz`
 and the gRPC port off the internet. The proxy must pass request bodies of up to 25 MiB.
@@ -209,8 +215,16 @@ services:
       HUB_PUBLIC_URL: https://relay.example.org
       HUB_ENCRYPTION_KEY_FILE: /run/secrets/encryption_key
     secrets: [database_url, encryption_key]
-    stop_grace_period: 30s
+    stop_grace_period: 60s
+
+secrets:
+  database_url:
+    file: ./secrets/database_url
+  encryption_key:
+    file: ./secrets/encryption_key
 ```
+
+`docker run --rm ghcr.io/libre-bots/hub key > secrets/encryption_key` creates the key file.
 
 ## Development
 
@@ -266,7 +280,7 @@ release candidate. The run publishes the image and the Python package.
 - Keep the Postgres volume on encrypted storage. The database holds guild ids, their settings, the user ids of
   pending deletion requests and, for the starboard bot, the message, channel and author ids of starred messages. For
   the tools bot it holds the GitHub connections with their webhook tokens and secrets, encrypted with the key in
-  `HUB_ENCRYPTION_KEY_FILE`, and for up to a day the messages waiting for Discord, which name GitHub users and repositories.
+  `HUB_ENCRYPTION_KEY_FILE`, and for less than a day the messages waiting for Discord, which name GitHub users and repositories.
 - Keep the key file as a secret. Without it the stored tokens and secrets cannot be read; with a new key every
   connection has to be set up again.
 - Never use `dev-token` outside development. Create tokens with `hub token`.
@@ -279,6 +293,7 @@ release candidate. The run publishes the image and the Python package.
 - Run one hub process per database. Bots learn of changed settings from the process they are connected to, and a
   second process would not pass them on.
 - Migrations take a lock in Postgres, so an old and a new hub that start together during a rolling update do not
-  migrate at the same time.
+  migrate at the same time. This only holds when both take the lock: hubs up to 0.4.0 do not, so for the first update
+  from one of them, stop the old hub before the new one starts.
 - A hub does not start against a database with a migration it does not know: a newer hub has changed the schema. To
   go back to that older version, restore the database as it was before the update.
