@@ -1,0 +1,231 @@
+package github
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"regexp"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	hubv1 "github.com/libre-bots/hub/gen/librebots/hub/v1"
+	toolsv1 "github.com/libre-bots/hub/gen/librebots/tools/v1"
+	"github.com/libre-bots/hub/internal/server"
+	"github.com/libre-bots/hub/internal/store/sqlc"
+	"github.com/libre-bots/hub/internal/tools/relay"
+)
+
+const (
+	defaultProblemPoll = 5 * time.Second
+
+	maxEvents       = 50
+	maxNames        = 50
+	maxPatterns     = 50
+	maxIgnoredUsers = 100
+	maxPattern      = 255
+)
+
+var (
+	errConnectionNotFound = errors.New("connection not found")
+
+	webhookToken = regexp.MustCompile(`^[A-Za-z0-9_-]{1,100}$`)
+	connectionID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+	eventName    = regexp.MustCompile(`^[a-z_]{1,64}$`)
+)
+
+// Options configure the GitHub relay on the hub's side.
+type Options struct {
+	// PublicURL is the inbound program's public base URL, without a trailing slash.
+	PublicURL string
+	// Box encrypts the webhook tokens and secrets.
+	Box *relay.Box
+	// ProblemPoll is how often WatchConnectionProblems looks for new problems; 0 means 5 seconds.
+	ProblemPoll time.Duration
+}
+
+type Service struct {
+	toolsv1.UnimplementedGitHubServiceServer
+
+	pool        *pgxpool.Pool
+	now         func() time.Time
+	done        <-chan struct{}
+	publicURL   string
+	box         *relay.Box
+	problemPoll time.Duration
+}
+
+func Register(s *server.Server, r grpc.ServiceRegistrar, o Options) {
+	if o.ProblemPoll == 0 {
+		o.ProblemPoll = defaultProblemPoll
+	}
+	toolsv1.RegisterGitHubServiceServer(r, &Service{
+		pool:        s.Pool(),
+		now:         s.Now,
+		done:        s.Done(),
+		publicURL:   o.PublicURL,
+		box:         o.Box,
+		problemPoll: o.ProblemPoll,
+	})
+}
+
+func invalid(r hubv1.Reason, msg string) error {
+	return server.Error(codes.InvalidArgument, r, msg)
+}
+
+func notFound() error {
+	return server.Error(codes.NotFound, hubv1.Reason_REASON_CONNECTION_NOT_FOUND, "connection not found")
+}
+
+func (s *Service) requireRegisteredGuild(ctx context.Context, guildID uint64) error {
+	registered, err := sqlc.New(s.pool).IsGuildRegistered(ctx, sqlc.IsGuildRegisteredParams{
+		Bot: server.MustClient(ctx).Bot, GuildID: int64(guildID),
+	})
+	if err != nil {
+		return server.Internal("check the guild", err)
+	}
+	if !registered {
+		return server.Error(codes.NotFound, hubv1.Reason_REASON_GUILD_NOT_REGISTERED, "guild not registered")
+	}
+	return nil
+}
+
+func validateConnectionRef(guildID uint64, id string) error {
+	if err := server.ValidateID(guildID); err != nil {
+		return err
+	}
+	if !connectionID.MatchString(id) {
+		return notFound()
+	}
+	return nil
+}
+
+func validateWebhook(w *toolsv1.Webhook) error {
+	if w == nil {
+		return invalid(hubv1.Reason_REASON_INVALID_WEBHOOK, "webhook missing")
+	}
+	for _, id := range []uint64{w.ChannelId, w.WebhookId} {
+		if err := server.ValidateID(id); err != nil {
+			return err
+		}
+	}
+	if !webhookToken.MatchString(w.Token) {
+		return invalid(hubv1.Reason_REASON_INVALID_WEBHOOK, "invalid webhook token")
+	}
+	return nil
+}
+
+func validateEvents(events []*toolsv1.EventFilter) error {
+	if len(events) > maxEvents {
+		return invalid(hubv1.Reason_REASON_INVALID_SETTING, "too many events")
+	}
+	seen := make(map[string]bool, len(events))
+	for _, e := range events {
+		if !eventName.MatchString(e.GetEvent()) || seen[e.Event] {
+			return invalid(hubv1.Reason_REASON_INVALID_SETTING, "invalid or repeated event")
+		}
+		seen[e.Event] = true
+		for _, names := range [][]string{e.Actions, e.Conclusions} {
+			if len(names) > maxNames {
+				return invalid(hubv1.Reason_REASON_INVALID_SETTING, "too many actions or conclusions")
+			}
+			for _, name := range names {
+				if !eventName.MatchString(name) {
+					return invalid(hubv1.Reason_REASON_INVALID_SETTING, "invalid action or conclusion")
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func validatePatterns(patterns []string, limit int) error {
+	if len(patterns) > limit {
+		return invalid(hubv1.Reason_REASON_INVALID_SETTING, "too many patterns")
+	}
+	for _, p := range patterns {
+		if p == "" || len(p) > maxPattern || !utf8.ValidString(p) {
+			return invalid(hubv1.Reason_REASON_INVALID_SETTING, "invalid pattern")
+		}
+		for _, r := range p {
+			if unicode.IsControl(r) {
+				return invalid(hubv1.Reason_REASON_INVALID_SETTING, "invalid pattern")
+			}
+		}
+	}
+	return nil
+}
+
+func filtersFrom(f *toolsv1.Filters) relay.Filters {
+	out := relay.Filters{
+		Branches:     f.GetBranches(),
+		Repositories: f.GetRepositories(),
+		Labels:       f.GetLabels(),
+		IgnoredUsers: f.GetIgnoredUsers(),
+	}
+	for _, e := range f.GetEvents() {
+		out.Events = append(out.Events, relay.EventFilter{Event: e.Event, Actions: e.Actions, Conclusions: e.Conclusions})
+	}
+	return out
+}
+
+func filtersOf(f relay.Filters) *toolsv1.Filters {
+	out := &toolsv1.Filters{
+		Branches:     f.Branches,
+		Repositories: f.Repositories,
+		Labels:       f.Labels,
+		IgnoredUsers: f.IgnoredUsers,
+	}
+	for _, e := range f.Events {
+		out.Events = append(out.Events, &toolsv1.EventFilter{Event: e.Event, Actions: e.Actions, Conclusions: e.Conclusions})
+	}
+	return out
+}
+
+func (s *Service) connectionOf(r sqlc.ToolsGithubConnection) (*toolsv1.Connection, error) {
+	var filters relay.Filters
+	if err := json.Unmarshal(r.Filters, &filters); err != nil {
+		return nil, err
+	}
+	c := &toolsv1.Connection{
+		Id:        r.ID,
+		GuildId:   uint64(r.GuildID),
+		ChannelId: uint64(r.ChannelID),
+		WebhookId: uint64(r.WebhookID),
+		Url:       s.publicURL + "/github/" + r.ID,
+		Status:    statusFromSQL[r.Status],
+		Filters:   filtersOf(filters),
+		CreatedAt: timestamppb.New(r.CreatedAt),
+	}
+	if r.TargetKind != nil && r.Target != nil {
+		c.TargetKind = targetKindFromSQL[*r.TargetKind]
+		c.Target = *r.Target
+	}
+	if r.PauseReason != nil {
+		c.PauseReason = problemKindFromSQL[*r.PauseReason]
+	}
+	if r.LastDeliveryAt != nil {
+		c.LastDeliveryAt = timestamppb.New(*r.LastDeliveryAt)
+	}
+	return c, nil
+}
+
+func newSecret() string {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func newConnectionID() string {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	return base64.RawURLEncoding.EncodeToString(b)
+}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"strings"
 	"testing"
@@ -18,6 +19,8 @@ func TestLoad(t *testing.T) {
 		"/run/secrets/db":         "postgres://x\n",
 		"/run/secrets/empty":      "",
 		"/run/secrets/whitespace": " \n\t\n",
+		"/run/secrets/key":        strings.Repeat("ab", 32) + "\n",
+		"/run/secrets/short-key":  "s3cret-short-key",
 	}
 	readFile := func(path string) ([]byte, error) {
 		content, ok := files[path]
@@ -158,6 +161,49 @@ func TestLoad(t *testing.T) {
 			},
 		},
 		{
+			name: "inbound settings",
+			env: map[string]string{
+				"DATABASE_URL": "postgres://y", "INBOUND_PUBLIC_URL": "https://relay.example.org/hooks/",
+				"INBOUND_KEY_FILE": "/run/secrets/key", "HUB_BOT_TOKENS": "tools=" + hashA,
+			},
+			check: func(t *testing.T, cfg config) {
+				require.Equal(t, "https://relay.example.org/hooks", cfg.PublicURL)
+				require.Equal(t, bytes.Repeat([]byte{0xab}, 32), cfg.Key)
+			},
+		},
+		{
+			name:    "tools without inbound settings",
+			env:     map[string]string{"DATABASE_URL": "postgres://y", "HUB_BOT_TOKENS": "tools=" + hashA},
+			wantErr: "INBOUND_PUBLIC_URL and INBOUND_KEY_FILE: required",
+		},
+		{
+			name: "tools without key",
+			env: map[string]string{
+				"DATABASE_URL": "postgres://y", "HUB_BOT_TOKENS": "tools=" + hashA, "INBOUND_PUBLIC_URL": "https://relay.example.org",
+			},
+			wantErr: "INBOUND_KEY_FILE: required",
+		},
+		{
+			name:    "public url without scheme",
+			env:     map[string]string{"DATABASE_URL": "postgres://y", "INBOUND_PUBLIC_URL": "relay.example.org"},
+			wantErr: "INBOUND_PUBLIC_URL",
+		},
+		{
+			name:    "public url with query",
+			env:     map[string]string{"DATABASE_URL": "postgres://y", "INBOUND_PUBLIC_URL": "https://relay.example.org/?a=b"},
+			wantErr: "INBOUND_PUBLIC_URL",
+		},
+		{
+			name:    "key file missing",
+			env:     map[string]string{"DATABASE_URL": "postgres://y", "INBOUND_KEY_FILE": "/missing"},
+			wantErr: "INBOUND_KEY_FILE",
+		},
+		{
+			name:    "key too short",
+			env:     map[string]string{"DATABASE_URL": "postgres://y", "INBOUND_KEY_FILE": "/run/secrets/short-key"},
+			wantErr: "INBOUND_KEY_FILE: the key must be 64 hex characters",
+		},
+		{
 			name:    "reflection yes",
 			env:     map[string]string{"DATABASE_URL": "postgres://y", "HUB_REFLECTION": "yes"},
 			wantErr: "HUB_REFLECTION",
@@ -191,4 +237,11 @@ func TestInvalidBotNameIsNotEchoed(t *testing.T) {
 	_, err := loadConfig(func(key string) string { return env[key] }, func(string) ([]byte, error) { return nil, errors.New("not found") })
 	require.ErrorContains(t, err, "HUB_BOT_TOKENS: entry 2 has an invalid bot name")
 	require.NotContains(t, err.Error(), token)
+}
+
+func TestInvalidKeyIsNotEchoed(t *testing.T) {
+	env := map[string]string{"DATABASE_URL": "postgres://y", "INBOUND_KEY_FILE": "/k"}
+	_, err := loadConfig(func(key string) string { return env[key] }, func(string) ([]byte, error) { return []byte("s3cret-short-key"), nil })
+	require.Error(t, err)
+	require.NotContains(t, err.Error(), "s3cret")
 }

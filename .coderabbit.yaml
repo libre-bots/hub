@@ -53,6 +53,7 @@ reviews:
     - "!internal/store/sqlc/**"
     - "!clients/python/src/librebots/hub/v1/**"
     - "!clients/python/src/librebots/starboard/v1/**"
+    - "!clients/python/src/librebots/tools/v1/**"
   path_instructions:
     - path: "**/*.{py,go}"
       instructions: >-

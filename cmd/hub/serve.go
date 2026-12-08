@@ -24,6 +24,9 @@ import (
 	"github.com/libre-bots/hub/internal/starboard"
 	"github.com/libre-bots/hub/internal/starboard/entries"
 	"github.com/libre-bots/hub/internal/store"
+	"github.com/libre-bots/hub/internal/tools"
+	"github.com/libre-bots/hub/internal/tools/github"
+	"github.com/libre-bots/hub/internal/tools/relay"
 )
 
 var (
@@ -44,6 +47,13 @@ func serve(ctx context.Context, getenv func(string) string, stderr io.Writer) er
 		creds, err = credentials.NewServerTLSFromFile(cfg.TLSCertFile, cfg.TLSKeyFile)
 		if err != nil {
 			return fmt.Errorf("load tls certificate: %w", err)
+		}
+	}
+
+	var box *relay.Box
+	if cfg.Key != nil {
+		if box, err = relay.NewBox(cfg.Key); err != nil {
+			return fmt.Errorf("INBOUND_KEY_FILE: %w", err)
 		}
 	}
 
@@ -73,6 +83,7 @@ func serve(ctx context.Context, getenv func(string) string, stderr io.Writer) er
 
 	hub.Register(srv)
 	starboard.Register(srv)
+	tools.Register(srv, github.Options{PublicURL: cfg.PublicURL, Box: box})
 
 	lis, err := listen("tcp", cfg.ListenAddr)
 	if err != nil {

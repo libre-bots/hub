@@ -36,8 +36,10 @@ import (
 
 	hubv1 "github.com/libre-bots/hub/gen/librebots/hub/v1"
 	starboardv1 "github.com/libre-bots/hub/gen/librebots/starboard/v1"
+	toolsv1 "github.com/libre-bots/hub/gen/librebots/tools/v1"
 	"github.com/libre-bots/hub/internal/server"
 	"github.com/libre-bots/hub/internal/testkit"
+	"github.com/libre-bots/hub/internal/tools/relay"
 )
 
 type failingListener struct {
@@ -150,6 +152,30 @@ func TestServeRegistersTheStarboardService(t *testing.T) {
 	assert.Equal(t, codes.PermissionDenied, status.Code(err))
 }
 
+func TestServeRegistersTheGitHubService(t *testing.T) {
+	keyFile := filepath.Join(t.TempDir(), "key")
+	require.NoError(t, os.WriteFile(keyFile, []byte(relay.NewKey()), 0o600))
+	r := startHub(t, map[string]string{
+		"HUB_BOT_TOKENS":     "tools=" + server.HashToken("tools-token") + ",example=" + server.HashToken("dev-token"),
+		"INBOUND_PUBLIC_URL": "https://relay.example.org/",
+		"INBOUND_KEY_FILE":   keyFile,
+	})
+	conn := dial(t, r.addr, insecure.NewCredentials())
+	ctx := metadata.AppendToOutgoingContext(t.Context(), "authorization", "Bearer tools-token")
+	_, err := hubv1.NewGuildServiceClient(conn).GuildJoined(ctx, &hubv1.GuildJoinedRequest{GuildId: 8388608})
+	require.NoError(t, err)
+	client := toolsv1.NewGitHubServiceClient(conn)
+	request := &toolsv1.CreateConnectionRequest{GuildId: 8388608, Webhook: &toolsv1.Webhook{ChannelId: 1, WebhookId: 2, Token: "t"}}
+
+	resp, err := client.CreateConnection(ctx, request)
+	require.NoError(t, err)
+	assert.Equal(t, "https://relay.example.org/github/"+resp.Connection.Id, resp.Connection.Url)
+
+	ctx = metadata.AppendToOutgoingContext(t.Context(), "authorization", "Bearer dev-token")
+	_, err = client.CreateConnection(ctx, request)
+	assert.Equal(t, codes.PermissionDenied, status.Code(err))
+}
+
 func TestServeStopsWhenContextEnds(t *testing.T) {
 	r := startHub(t, map[string]string{"HUB_BOT_TOKENS": "example=" + server.HashToken("dev-token")})
 	client := hubv1.NewGuildServiceClient(dial(t, r.addr, insecure.NewCredentials()))
@@ -197,6 +223,15 @@ func TestTokenPrintsTokenAndHash(t *testing.T) {
 	hash, ok := strings.CutPrefix(lines[1], "sha256: ")
 	require.True(t, ok)
 	assert.Equal(t, server.HashToken(token), hash)
+	assert.Empty(t, stderr.String())
+}
+
+func TestKeyPrintsAKey(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	require.Equal(t, 0, run(t.Context(), []string{"key"}, envOf(nil), &stdout, &stderr))
+	key, err := relay.ParseKey(stdout.Bytes())
+	require.NoError(t, err)
+	assert.Len(t, key, relay.KeySize)
 	assert.Empty(t, stderr.String())
 }
 

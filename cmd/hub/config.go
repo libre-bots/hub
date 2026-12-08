@@ -2,8 +2,11 @@ package main
 
 import (
 	"fmt"
+	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/libre-bots/hub/internal/tools/relay"
 )
 
 type config struct {
@@ -13,6 +16,8 @@ type config struct {
 	Reflection  bool
 	TLSCertFile string
 	TLSKeyFile  string
+	PublicURL   string // the inbound program's public base URL, without a trailing slash
+	Key         []byte // encrypts the GitHub relay's webhook tokens and secrets
 }
 
 var (
@@ -68,7 +73,34 @@ func loadConfig(getenv func(string) string, readFile func(string) ([]byte, error
 	if cfg.TLSKeyFile != "" && cfg.TLSCertFile == "" {
 		return config{}, fmt.Errorf("HUB_TLS_CERT_FILE: required when HUB_TLS_KEY_FILE is set")
 	}
+
+	if raw := getenv("INBOUND_PUBLIC_URL"); raw != "" {
+		if cfg.PublicURL, err = parsePublicURL(raw); err != nil {
+			return config{}, err
+		}
+	}
+	if keyFile := getenv("INBOUND_KEY_FILE"); keyFile != "" {
+		content, err := readFile(keyFile)
+		if err != nil {
+			return config{}, fmt.Errorf("INBOUND_KEY_FILE: %w", err)
+		}
+		if cfg.Key, err = relay.ParseKey(content); err != nil {
+			return config{}, fmt.Errorf("INBOUND_KEY_FILE: %w", err)
+		}
+	}
+	if _, tools := cfg.Bots[relay.Bot]; tools && (cfg.PublicURL == "" || cfg.Key == nil) {
+		return config{}, fmt.Errorf("INBOUND_PUBLIC_URL and INBOUND_KEY_FILE: required when HUB_BOT_TOKENS names the bot %s", relay.Bot)
+	}
 	return cfg, nil
+}
+
+func parsePublicURL(raw string) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil ||
+		u.RawQuery != "" || u.Fragment != "" {
+		return "", fmt.Errorf("INBOUND_PUBLIC_URL: must be an http or https URL without a query")
+	}
+	return strings.TrimRight(raw, "/"), nil
 }
 
 func parseBots(value string) (map[string]string, error) {

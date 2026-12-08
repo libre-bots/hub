@@ -36,10 +36,11 @@ func TestBotWithoutGuildsIsListedWithZeros(t *testing.T) {
 
 	resp, err := hubv1.NewStatsServiceClient(env.Conn(t, "alpha")).GetStats(context.Background(), &hubv1.GetStatsRequest{})
 	require.NoError(t, err)
-	require.Len(t, resp.Bots, 3)
+	require.Len(t, resp.Bots, 4)
 	require.Equal(t, "alpha", resp.Bots[0].Bot)
 	require.Equal(t, "beta", resp.Bots[1].Bot)
 	require.Equal(t, "starboard", resp.Bots[2].Bot)
+	require.Equal(t, "tools", resp.Bots[3].Bot)
 	for _, b := range resp.Bots {
 		require.Zero(t, b.Figures.GuildCount)
 		require.Zero(t, b.Figures.MemberCount)

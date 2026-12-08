@@ -365,6 +365,153 @@ func AllStarboardReactOnPostValues() []StarboardReactOnPost {
 	}
 }
 
+type ToolsGithubProblemKind string
+
+const (
+	ToolsGithubProblemKindWebhookGone ToolsGithubProblemKind = "webhook_gone"
+)
+
+func (e *ToolsGithubProblemKind) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ToolsGithubProblemKind(s)
+	case string:
+		*e = ToolsGithubProblemKind(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ToolsGithubProblemKind: %T", src)
+	}
+	return nil
+}
+
+type NullToolsGithubProblemKind struct {
+	ToolsGithubProblemKind ToolsGithubProblemKind
+	Valid                  bool // Valid is true if ToolsGithubProblemKind is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullToolsGithubProblemKind) Scan(value interface{}) error {
+	if value == nil {
+		ns.ToolsGithubProblemKind, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ToolsGithubProblemKind.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullToolsGithubProblemKind) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ToolsGithubProblemKind), nil
+}
+
+func AllToolsGithubProblemKindValues() []ToolsGithubProblemKind {
+	return []ToolsGithubProblemKind{
+		ToolsGithubProblemKindWebhookGone,
+	}
+}
+
+type ToolsGithubStatus string
+
+const (
+	ToolsGithubStatusWaitingForPing ToolsGithubStatus = "waiting_for_ping"
+	ToolsGithubStatusActive         ToolsGithubStatus = "active"
+	ToolsGithubStatusPaused         ToolsGithubStatus = "paused"
+)
+
+func (e *ToolsGithubStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ToolsGithubStatus(s)
+	case string:
+		*e = ToolsGithubStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ToolsGithubStatus: %T", src)
+	}
+	return nil
+}
+
+type NullToolsGithubStatus struct {
+	ToolsGithubStatus ToolsGithubStatus
+	Valid             bool // Valid is true if ToolsGithubStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullToolsGithubStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.ToolsGithubStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ToolsGithubStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullToolsGithubStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ToolsGithubStatus), nil
+}
+
+func AllToolsGithubStatusValues() []ToolsGithubStatus {
+	return []ToolsGithubStatus{
+		ToolsGithubStatusWaitingForPing,
+		ToolsGithubStatusActive,
+		ToolsGithubStatusPaused,
+	}
+}
+
+type ToolsGithubTargetKind string
+
+const (
+	ToolsGithubTargetKindRepository   ToolsGithubTargetKind = "repository"
+	ToolsGithubTargetKindOrganization ToolsGithubTargetKind = "organization"
+)
+
+func (e *ToolsGithubTargetKind) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ToolsGithubTargetKind(s)
+	case string:
+		*e = ToolsGithubTargetKind(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ToolsGithubTargetKind: %T", src)
+	}
+	return nil
+}
+
+type NullToolsGithubTargetKind struct {
+	ToolsGithubTargetKind ToolsGithubTargetKind
+	Valid                 bool // Valid is true if ToolsGithubTargetKind is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullToolsGithubTargetKind) Scan(value interface{}) error {
+	if value == nil {
+		ns.ToolsGithubTargetKind, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ToolsGithubTargetKind.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullToolsGithubTargetKind) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ToolsGithubTargetKind), nil
+}
+
+func AllToolsGithubTargetKindValues() []ToolsGithubTargetKind {
+	return []ToolsGithubTargetKind{
+		ToolsGithubTargetKindRepository,
+		ToolsGithubTargetKindOrganization,
+	}
+}
+
 type DeletionRequest struct {
 	Bot         string
 	UserID      int64
@@ -468,4 +615,45 @@ type StatsDaily struct {
 	Scope       string
 	GuildCount  int64
 	MemberCount int64
+}
+
+type ToolsGithubConnection struct {
+	ID             string
+	GuildID        int64
+	ChannelID      int64
+	WebhookID      int64
+	WebhookToken   []byte
+	Secret         []byte
+	TargetKind     *ToolsGithubTargetKind
+	Target         *string
+	Filters        []byte
+	Status         ToolsGithubStatus
+	PauseReason    *ToolsGithubProblemKind
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	LastDeliveryAt *time.Time
+}
+
+type ToolsGithubDelivery struct {
+	ConnectionID string
+	DeliveryID   string
+	ReceivedAt   time.Time
+}
+
+type ToolsGithubProblem struct {
+	ID           int64
+	ConnectionID string
+	ChannelID    int64
+	Kind         ToolsGithubProblemKind
+	CreatedAt    time.Time
+}
+
+type ToolsGithubQueue struct {
+	ID            int64
+	ConnectionID  string
+	Message       []byte
+	Attempts      int32
+	CreatedAt     time.Time
+	NextAttemptAt time.Time
+	ClaimedUntil  *time.Time
 }
