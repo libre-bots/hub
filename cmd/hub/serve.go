@@ -60,7 +60,7 @@ func serve(ctx context.Context, getenv func(string) string, stderr io.Writer) er
 	if _, err := pgxpool.ParseConfig(cfg.DatabaseURL); err != nil {
 		return errors.New("DATABASE_URL: cannot be parsed")
 	}
-	pool, err := openWithRetry(ctx, cfg.DatabaseURL)
+	pool, err := store.OpenRetrying(ctx, cfg.DatabaseURL, openAttemptTimeout, openDeadline)
 	if err != nil {
 		return cancelledIsClean(ctx, err)
 	}
@@ -126,26 +126,6 @@ func cancelledIsClean(ctx context.Context, err error) error {
 		return nil
 	}
 	return err
-}
-
-func openWithRetry(ctx context.Context, url string) (*pgxpool.Pool, error) {
-	deadline := time.Now().Add(openDeadline)
-	for {
-		attemptCtx, cancel := context.WithTimeout(ctx, openAttemptTimeout)
-		pool, err := store.Open(attemptCtx, url)
-		cancel()
-		if err == nil {
-			return pool, nil
-		}
-		if time.Now().After(deadline) {
-			return nil, fmt.Errorf("open database: %w", err)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("open database: %w", err)
-		case <-time.After(time.Second):
-		}
-	}
 }
 
 func guarded(logger *slog.Logger, job string, f func()) {

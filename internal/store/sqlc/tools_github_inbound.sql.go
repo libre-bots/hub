@@ -272,11 +272,11 @@ func (q *Queries) SetGitHubConnectionTarget(ctx context.Context, arg SetGitHubCo
 }
 
 const touchGitHubConnection = `-- name: TouchGitHubConnection :exec
-UPDATE tools_github_connections SET last_delivery_at = $1 WHERE id = $2
+UPDATE tools_github_connections SET last_delivery_at = $1::timestamptz WHERE id = $2
 `
 
 type TouchGitHubConnectionParams struct {
-	Now *time.Time
+	Now time.Time
 	ID  string
 }
 

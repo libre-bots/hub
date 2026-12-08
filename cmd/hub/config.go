@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/libre-bots/hub/internal/store"
 	"github.com/libre-bots/hub/internal/tools/relay"
 )
 
@@ -35,21 +36,9 @@ func loadConfig(getenv func(string) string, readFile func(string) ([]byte, error
 		cfg.ListenAddr = ":50051"
 	}
 
-	url, urlFile := getenv("DATABASE_URL"), getenv("DATABASE_URL_FILE")
-	switch {
-	case url != "" && urlFile != "":
-		return config{}, fmt.Errorf("DATABASE_URL: set either DATABASE_URL or DATABASE_URL_FILE, not both")
-	case url == "" && urlFile == "":
-		return config{}, fmt.Errorf("DATABASE_URL: set either DATABASE_URL or DATABASE_URL_FILE")
-	case urlFile != "":
-		content, err := readFile(urlFile)
-		if err != nil {
-			return config{}, fmt.Errorf("DATABASE_URL_FILE: %w", err)
-		}
-		url = strings.TrimSpace(string(content))
-		if url == "" {
-			return config{}, fmt.Errorf("DATABASE_URL_FILE: file is empty")
-		}
+	url, err := store.DatabaseURL(getenv, readFile)
+	if err != nil {
+		return config{}, err
 	}
 	cfg.DatabaseURL = url
 

@@ -16,7 +16,7 @@ VALUES (sqlc.arg(connection_id), sqlc.arg(delivery_id), sqlc.arg(now))
 ON CONFLICT (connection_id, delivery_id) DO NOTHING;
 
 -- name: TouchGitHubConnection :exec
-UPDATE tools_github_connections SET last_delivery_at = sqlc.arg(now) WHERE id = sqlc.arg(id);
+UPDATE tools_github_connections SET last_delivery_at = sqlc.arg(now)::timestamptz WHERE id = sqlc.arg(id);
 
 -- name: SetGitHubConnectionTarget :exec
 UPDATE tools_github_connections SET

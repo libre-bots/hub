@@ -181,3 +181,19 @@ func TestToolsGitHubTablesExist(t *testing.T) {
 		+ (SELECT count(*) FROM tools_github_deliveries)`).Scan(&left))
 	require.Zero(t, left)
 }
+
+func TestConcurrentMigrationsWaitForEachOther(t *testing.T) {
+	ctx := context.Background()
+	pool := testkit.NewPool(t)
+	_, err := pool.Exec(ctx, `DROP SCHEMA public CASCADE; CREATE SCHEMA public`)
+	require.NoError(t, err)
+
+	errs := make(chan error, 3)
+	for range 3 {
+		go func() { errs <- store.Migrate(ctx, pool) }()
+	}
+	for range 3 {
+		require.NoError(t, <-errs)
+	}
+	require.NotEmpty(t, columns(t, pool, "tools_github_connections"))
+}
