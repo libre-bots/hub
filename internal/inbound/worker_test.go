@@ -340,6 +340,29 @@ func TestSeveralWorkersSendEachMessageOnceAndInOrder(t *testing.T) {
 	}
 }
 
+func TestAPauseIsReportedWithItsGuild(t *testing.T) {
+	f := setup(t)
+	var guilds []uint64
+	f.in.o.ProblemRecorded = func(_ context.Context, guild uint64) { guilds = append(guilds, guild) }
+	f.connect(t, "conn", 1, relay.DefaultFilters())
+	f.queue(t, "conn", `{"n": 1}`)
+	f.discord.respond = respondWith(http.StatusNotFound, http.StatusNotFound)
+
+	require.True(t, f.deliverNext(t))
+	require.Equal(t, []uint64{testGuild}, guilds)
+	_, err := f.pool.Exec(context.Background(), "UPDATE tools_github_connections SET status = 'active', pause_reason = NULL WHERE id = 'conn'")
+	require.NoError(t, err)
+	_, err = f.pool.Exec(context.Background(), "UPDATE tools_github_connections SET webhook_id = 2 WHERE id = 'conn'")
+	require.NoError(t, err)
+	f.discord.respond = func(string, int) (int, http.Header, string) {
+		_, err := f.pool.Exec(context.Background(), "UPDATE tools_github_connections SET webhook_id = 3 WHERE id = 'conn'")
+		require.NoError(t, err)
+		return http.StatusNotFound, nil, ""
+	}
+	require.True(t, f.deliverNext(t))
+	require.Equal(t, []uint64{testGuild}, guilds, "a replaced webhook is not reported")
+}
+
 func TestAClaimOfAStoppedWorkerIsTakenOverAfterItsLease(t *testing.T) {
 	f := setup(t)
 	f.connect(t, "conn", 1, relay.DefaultFilters())

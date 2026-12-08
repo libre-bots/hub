@@ -1,4 +1,4 @@
-// Package relay holds what the hub and the inbound program share about the GitHub relay of the tools bot.
+// Package relay holds what the tools bot's gRPC service and the GitHub relay in internal/inbound share.
 package relay
 
 import "time"

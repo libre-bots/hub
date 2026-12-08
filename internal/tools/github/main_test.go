@@ -3,7 +3,6 @@ package github_test
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
@@ -40,7 +39,7 @@ func setup(t *testing.T) fixture {
 	box, err := relay.NewBox(key)
 	require.NoError(t, err)
 	env := testkit.New(t, testkit.WithServerSetup(func(s *server.Server) {
-		tools.Register(s, github.Options{PublicURL: publicURL, Box: box, ProblemPoll: 20 * time.Millisecond})
+		tools.Register(s, github.Options{PublicURL: publicURL, Box: box})
 	}))
 	join(t, env, gid(1), gid(2), gid(3), gid(4))
 	return fixture{c: toolsv1.NewGitHubServiceClient(env.Conn(t, tools.Bot)), env: env, box: box}
@@ -79,11 +78,13 @@ func (f fixture) stored(t *testing.T, id string) sqlc.ToolsGithubConnection {
 
 func (f fixture) pause(t *testing.T, conn *toolsv1.Connection) {
 	t.Helper()
-	n, err := sqlc.New(f.env.Pool).PauseGitHubConnection(context.Background(), sqlc.PauseGitHubConnectionParams{
+	guilds, err := sqlc.New(f.env.Pool).PauseGitHubConnection(context.Background(), sqlc.PauseGitHubConnectionParams{
 		ConnectionID: conn.Id, WebhookID: int64(conn.WebhookId), Kind: sqlc.ToolsGithubProblemKindWebhookGone, Now: f.env.Clock.Now(),
 	})
 	require.NoError(t, err)
-	require.EqualValues(t, 1, n)
+	require.Equal(t, []int64{int64(conn.GuildId)}, guilds)
+	event := server.Event{Topic: github.TopicProblems, Bot: tools.Bot, GuildID: conn.GuildId}
+	require.NoError(t, f.env.Server.Notifier().Publish(context.Background(), event))
 }
 
 func (f fixture) count(t *testing.T, table, connectionID string) int {

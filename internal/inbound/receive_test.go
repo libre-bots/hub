@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -193,6 +194,23 @@ func TestPayloadsAboveTheLimitAreRefused(t *testing.T) {
 
 	status, _ := f.deliver(t, "conn", delivery{event: "ping", id: "d-1", body: body})
 	require.Equal(t, http.StatusRequestEntityTooLarge, status)
+}
+
+func TestDeliveriesBeyondTheLimitWaitAndAreThenRefused(t *testing.T) {
+	f := setup(t)
+	f.connect(t, "conn", 1, relay.DefaultFilters())
+	saved := queueWait
+	queueWait = 100 * time.Millisecond
+	t.Cleanup(func() { queueWait = saved })
+	for range MaxRequests {
+		f.in.requests <- struct{}{}
+	}
+
+	status, _ := f.deliver(t, "conn", delivery{event: "ping", id: "d-1", body: payload(t, "ping")})
+	require.Equal(t, http.StatusServiceUnavailable, status)
+	<-f.in.requests
+	status, _ = f.deliver(t, "conn", delivery{event: "ping", id: "d-1", body: payload(t, "ping")})
+	require.Equal(t, http.StatusAccepted, status)
 }
 
 func TestHealth(t *testing.T) {

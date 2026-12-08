@@ -64,17 +64,20 @@ UPDATE tools_github_queue SET
     attempts = attempts + sqlc.arg(failed)::int
 WHERE id = sqlc.arg(id);
 
--- name: PauseGitHubConnection :execrows
+-- name: PauseGitHubConnection :many
 WITH paused AS (
     UPDATE tools_github_connections c SET
         status = 'paused',
-        pause_reason = sqlc.arg(kind),
+        pause_reason = sqlc.arg(kind)::tools_github_problem_kind,
         updated_at = sqlc.arg(now)
     WHERE c.id = sqlc.arg(connection_id) AND c.webhook_id = sqlc.arg(webhook_id) AND c.status <> 'paused'
-    RETURNING c.id AS connection_id, c.channel_id
+    RETURNING c.id AS connection_id, c.channel_id, c.guild_id
+), recorded AS (
+    INSERT INTO tools_github_problems (connection_id, channel_id, kind, created_at)
+    SELECT paused.connection_id, paused.channel_id, sqlc.arg(kind), sqlc.arg(now) FROM paused
+    RETURNING connection_id
 )
-INSERT INTO tools_github_problems (connection_id, channel_id, kind, created_at)
-SELECT paused.connection_id, paused.channel_id, sqlc.arg(kind), sqlc.arg(now) FROM paused;
+SELECT paused.guild_id FROM paused JOIN recorded ON recorded.connection_id = paused.connection_id;
 
 -- name: DeleteExpiredGitHubMessages :execrows
 DELETE FROM tools_github_queue WHERE created_at <= sqlc.arg(expired_before);

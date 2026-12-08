@@ -25,7 +25,8 @@ import (
 )
 
 const (
-	defaultProblemPoll = 5 * time.Second
+	// TopicProblems announces a new problem of a guild's connection; publish it after recording one.
+	TopicProblems = "tools_github_problems"
 
 	maxEvents       = 50
 	maxNames        = 50
@@ -44,36 +45,31 @@ var (
 
 // Options configure the GitHub relay on the hub's side.
 type Options struct {
-	// PublicURL is the inbound program's public base URL, without a trailing slash.
+	// PublicURL is the public base URL of the hub's HTTP listener, without a trailing slash.
 	PublicURL string
 	// Box encrypts the webhook tokens and secrets.
 	Box *relay.Box
-	// ProblemPoll is how often WatchConnectionProblems looks for new problems; 0 means 5 seconds.
-	ProblemPoll time.Duration
 }
 
 type Service struct {
 	toolsv1.UnimplementedGitHubServiceServer
 
-	pool        *pgxpool.Pool
-	now         func() time.Time
-	done        <-chan struct{}
-	publicURL   string
-	box         *relay.Box
-	problemPoll time.Duration
+	pool      *pgxpool.Pool
+	n         server.Notifier
+	now       func() time.Time
+	done      <-chan struct{}
+	publicURL string
+	box       *relay.Box
 }
 
 func Register(s *server.Server, r grpc.ServiceRegistrar, o Options) {
-	if o.ProblemPoll == 0 {
-		o.ProblemPoll = defaultProblemPoll
-	}
 	toolsv1.RegisterGitHubServiceServer(r, &Service{
-		pool:        s.Pool(),
-		now:         s.Now,
-		done:        s.Done(),
-		publicURL:   o.PublicURL,
-		box:         o.Box,
-		problemPoll: o.ProblemPoll,
+		pool:      s.Pool(),
+		n:         s.Notifier(),
+		now:       s.Now,
+		done:      s.Done(),
+		publicURL: o.PublicURL,
+		box:       o.Box,
 	})
 }
 

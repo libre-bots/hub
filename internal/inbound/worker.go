@@ -93,13 +93,19 @@ func (in *Inbound) record(ctx context.Context, row sqlc.ClaimGitHubMessageRow, r
 		return q.RetryGitHubMessage(ctx, sqlc.RetryGitHubMessageParams{ID: row.ID, NextAttemptAt: now.Add(result.wait)})
 	case gone:
 		log.Warn("the webhook is gone, pausing the connection")
-		_, err := q.PauseGitHubConnection(ctx, sqlc.PauseGitHubConnectionParams{
+		guilds, err := q.PauseGitHubConnection(ctx, sqlc.PauseGitHubConnectionParams{
 			ConnectionID: row.ConnectionID, WebhookID: row.WebhookID, Kind: sqlc.ToolsGithubProblemKindWebhookGone, Now: now,
 		})
 		if err != nil {
 			return err
 		}
-		return q.RetryGitHubMessage(ctx, sqlc.RetryGitHubMessageParams{ID: row.ID, NextAttemptAt: now})
+		if err := q.RetryGitHubMessage(ctx, sqlc.RetryGitHubMessageParams{ID: row.ID, NextAttemptAt: now}); err != nil {
+			return err
+		}
+		for _, guild := range guilds {
+			in.o.ProblemRecorded(ctx, uint64(guild))
+		}
+		return nil
 	}
 	wait := min(firstRetry<<min(row.Attempts, 20), maxRetry)
 	log.Warn("cannot reach discord, retrying later", "attempt", row.Attempts+1, "retry_in", wait.String())

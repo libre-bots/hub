@@ -172,6 +172,47 @@ func TestLoad(t *testing.T) {
 			},
 		},
 		{
+			name: "relay settings",
+			env: map[string]string{
+				"DATABASE_URL": "postgres://y", "INBOUND_PUBLIC_URL": "https://relay.example.org", "INBOUND_KEY_FILE": "/run/secrets/key",
+				"HUB_HTTP_ADDR": ":8080", "INBOUND_WORKERS": "16", "INBOUND_DISCORD_URL": "http://proxy:8080/api/v10/",
+			},
+			check: func(t *testing.T, cfg config) {
+				require.Equal(t, ":8080", cfg.HTTPAddr)
+				require.Equal(t, 16, cfg.Workers)
+				require.Equal(t, "http://proxy:8080/api/v10", cfg.DiscordURL)
+			},
+		},
+		{
+			name: "relay defaults",
+			env:  map[string]string{"DATABASE_URL": "postgres://y"},
+			check: func(t *testing.T, cfg config) {
+				require.Empty(t, cfg.HTTPAddr)
+				require.Equal(t, 4, cfg.Workers)
+				require.Empty(t, cfg.DiscordURL)
+			},
+		},
+		{
+			name:    "http listener without relay settings",
+			env:     map[string]string{"DATABASE_URL": "postgres://y", "HUB_HTTP_ADDR": ":8080"},
+			wantErr: "INBOUND_PUBLIC_URL and INBOUND_KEY_FILE: required",
+		},
+		{
+			name:    "no workers",
+			env:     map[string]string{"DATABASE_URL": "postgres://y", "INBOUND_WORKERS": "0"},
+			wantErr: "INBOUND_WORKERS",
+		},
+		{
+			name:    "too many workers",
+			env:     map[string]string{"DATABASE_URL": "postgres://y", "INBOUND_WORKERS": "65"},
+			wantErr: "INBOUND_WORKERS",
+		},
+		{
+			name:    "discord url without scheme",
+			env:     map[string]string{"DATABASE_URL": "postgres://y", "INBOUND_DISCORD_URL": "discord.com"},
+			wantErr: "INBOUND_DISCORD_URL",
+		},
+		{
 			name:    "tools without inbound settings",
 			env:     map[string]string{"DATABASE_URL": "postgres://y", "HUB_BOT_TOKENS": "tools=" + hashA},
 			wantErr: "INBOUND_PUBLIC_URL and INBOUND_KEY_FILE: required",

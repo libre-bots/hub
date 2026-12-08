@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
-	"github.com/libre-bots/hub/internal/store"
 	"github.com/libre-bots/hub/internal/tools/relay"
 )
 
@@ -17,9 +17,14 @@ type config struct {
 	Reflection  bool
 	TLSCertFile string
 	TLSKeyFile  string
-	PublicURL   string // the inbound program's public base URL, without a trailing slash
+	PublicURL   string // the relay's public base URL, without a trailing slash
 	Key         []byte // encrypts the GitHub relay's webhook tokens and secrets
+	HTTPAddr    string // empty: no HTTP listener and no relay
+	Workers     int
+	DiscordURL  string
 }
+
+const maxWorkers = 64
 
 var (
 	botName  = regexp.MustCompile(`^[a-z][a-z0-9_]{1,31}$`)
@@ -36,9 +41,21 @@ func loadConfig(getenv func(string) string, readFile func(string) ([]byte, error
 		cfg.ListenAddr = ":50051"
 	}
 
-	url, err := store.DatabaseURL(getenv, readFile)
-	if err != nil {
-		return config{}, err
+	url, urlFile := getenv("DATABASE_URL"), getenv("DATABASE_URL_FILE")
+	switch {
+	case url != "" && urlFile != "":
+		return config{}, fmt.Errorf("DATABASE_URL: set either DATABASE_URL or DATABASE_URL_FILE, not both")
+	case url == "" && urlFile == "":
+		return config{}, fmt.Errorf("DATABASE_URL: set either DATABASE_URL or DATABASE_URL_FILE")
+	case urlFile != "":
+		content, err := readFile(urlFile)
+		if err != nil {
+			return config{}, fmt.Errorf("DATABASE_URL_FILE: %w", err)
+		}
+		url = strings.TrimSpace(string(content))
+		if url == "" {
+			return config{}, fmt.Errorf("DATABASE_URL_FILE: file is empty")
+		}
 	}
 	cfg.DatabaseURL = url
 
@@ -64,7 +81,7 @@ func loadConfig(getenv func(string) string, readFile func(string) ([]byte, error
 	}
 
 	if raw := getenv("INBOUND_PUBLIC_URL"); raw != "" {
-		if cfg.PublicURL, err = parsePublicURL(raw); err != nil {
+		if cfg.PublicURL, err = parseBaseURL("INBOUND_PUBLIC_URL", raw); err != nil {
 			return config{}, err
 		}
 	}
@@ -77,17 +94,32 @@ func loadConfig(getenv func(string) string, readFile func(string) ([]byte, error
 			return config{}, fmt.Errorf("INBOUND_KEY_FILE: %w", err)
 		}
 	}
-	if _, tools := cfg.Bots[relay.Bot]; tools && (cfg.PublicURL == "" || cfg.Key == nil) {
-		return config{}, fmt.Errorf("INBOUND_PUBLIC_URL and INBOUND_KEY_FILE: required when HUB_BOT_TOKENS names the bot %s", relay.Bot)
+	cfg.HTTPAddr = getenv("HUB_HTTP_ADDR")
+	if _, tools := cfg.Bots[relay.Bot]; (tools || cfg.HTTPAddr != "") && (cfg.PublicURL == "" || cfg.Key == nil) {
+		return config{}, fmt.Errorf("INBOUND_PUBLIC_URL and INBOUND_KEY_FILE: required when HUB_BOT_TOKENS names the bot %s or HUB_HTTP_ADDR is set", relay.Bot)
+	}
+
+	cfg.Workers = 4
+	if raw := getenv("INBOUND_WORKERS"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > maxWorkers {
+			return config{}, fmt.Errorf("INBOUND_WORKERS: must be a number from 1 to %d", maxWorkers)
+		}
+		cfg.Workers = n
+	}
+	if raw := getenv("INBOUND_DISCORD_URL"); raw != "" {
+		if cfg.DiscordURL, err = parseBaseURL("INBOUND_DISCORD_URL", raw); err != nil {
+			return config{}, err
+		}
 	}
 	return cfg, nil
 }
 
-func parsePublicURL(raw string) (string, error) {
+func parseBaseURL(name, raw string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil ||
 		u.RawQuery != "" || u.Fragment != "" {
-		return "", fmt.Errorf("INBOUND_PUBLIC_URL: must be an http or https URL without a query")
+		return "", fmt.Errorf("%s: must be an http or https URL without a query", name)
 	}
 	return strings.TrimRight(raw, "/"), nil
 }

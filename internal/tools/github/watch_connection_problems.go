@@ -1,13 +1,14 @@
 package github
 
 import (
-	"time"
+	"context"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	hubv1 "github.com/libre-bots/hub/gen/librebots/hub/v1"
 	toolsv1 "github.com/libre-bots/hub/gen/librebots/tools/v1"
 	"github.com/libre-bots/hub/internal/server"
 	"github.com/libre-bots/hub/internal/store/sqlc"
@@ -22,15 +23,12 @@ func (s *Service) WatchConnectionProblems(req *toolsv1.WatchConnectionProblemsRe
 	for i, id := range req.Shards.ShardIds {
 		shardIDs[i] = int64(id)
 	}
-	params := sqlc.ListGitHubProblemsOnShardsParams{
-		Bot: server.MustClient(ctx).Bot, ShardCount: int64(req.Shards.ShardCount), ShardIds: shardIDs,
-	}
+	bot := server.MustClient(ctx).Bot
+	params := sqlc.ListGitHubProblemsOnShardsParams{Bot: bot, ShardCount: int64(req.Shards.ShardCount), ShardIds: shardIDs}
+	events := s.n.Subscribe(ctx, TopicProblems, bot)
 	if err := stream.SendHeader(nil); err != nil {
 		return err
 	}
-	// The inbound program records problems in another process, so the stream looks for them instead of being told.
-	ticker := time.NewTicker(s.problemPoll)
-	defer ticker.Stop()
 	sent := map[int64]bool{}
 	for snapshot := true; ; snapshot = false {
 		rows, err := sqlc.New(s.pool).ListGitHubProblemsOnShards(ctx, params)
@@ -69,12 +67,26 @@ func (s *Service) WatchConnectionProblems(req *toolsv1.WatchConnectionProblemsRe
 				return err
 			}
 		}
+		if err := waitForProblem(ctx, s.done, events, req.Shards); err != nil {
+			return err
+		}
+	}
+}
+
+func waitForProblem(ctx context.Context, done <-chan struct{}, events <-chan server.Event, shards *hubv1.ShardSet) error {
+	for {
 		select {
 		case <-ctx.Done():
 			return status.FromContextError(ctx.Err()).Err()
-		case <-s.done:
+		case <-done:
 			return status.Error(codes.Unavailable, "hub is shutting down")
-		case <-ticker.C:
+		case e, ok := <-events:
+			if !ok {
+				return status.Error(codes.Unavailable, "subscription closed")
+			}
+			if server.OnShards(e.GuildID, shards) {
+				return nil
+			}
 		}
 	}
 }

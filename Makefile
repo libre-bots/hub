@@ -22,7 +22,7 @@ test-race:
 	go test -race ./...
 
 build:
-	go build -o bin/ ./cmd/hub ./cmd/inbound
+	go build -o bin/hub ./cmd/hub
 
 python-lint:
 	cd clients/python && uv run ruff check .

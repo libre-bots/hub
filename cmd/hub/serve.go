@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"maps"
 	"net"
+	"net/http"
 	"os"
 	"runtime/debug"
 	"slices"
@@ -20,6 +21,7 @@ import (
 	"github.com/libre-bots/hub/internal/hub"
 	"github.com/libre-bots/hub/internal/hub/privacy"
 	"github.com/libre-bots/hub/internal/hub/stats"
+	"github.com/libre-bots/hub/internal/inbound"
 	"github.com/libre-bots/hub/internal/server"
 	"github.com/libre-bots/hub/internal/starboard"
 	"github.com/libre-bots/hub/internal/starboard/entries"
@@ -60,7 +62,7 @@ func serve(ctx context.Context, getenv func(string) string, stderr io.Writer) er
 	if _, err := pgxpool.ParseConfig(cfg.DatabaseURL); err != nil {
 		return errors.New("DATABASE_URL: cannot be parsed")
 	}
-	pool, err := store.OpenRetrying(ctx, cfg.DatabaseURL, openAttemptTimeout, openDeadline)
+	pool, err := openWithRetry(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return cancelledIsClean(ctx, err)
 	}
@@ -89,7 +91,50 @@ func serve(ctx context.Context, getenv func(string) string, stderr io.Writer) er
 	if err != nil {
 		return err
 	}
+	var relayServer *http.Server
+	var relayLis net.Listener
+	var in *inbound.Inbound
+	if cfg.HTTPAddr != "" {
+		if relayLis, err = listen("tcp", cfg.HTTPAddr); err != nil {
+			_ = lis.Close()
+			return err
+		}
+		relayPool, err := openRelayPool(ctx, cfg)
+		if err != nil {
+			_ = lis.Close()
+			_ = relayLis.Close()
+			return err
+		}
+		defer relayPool.Close()
+		in = inbound.New(inbound.Options{
+			Pool:       relayPool,
+			Box:        box,
+			Now:        now,
+			Logger:     logger,
+			DiscordURL: cfg.DiscordURL,
+			Workers:    cfg.Workers,
+			UserAgent:  "DiscordBot (https://github.com/libre-bots/hub, " + version + ")",
+			ProblemRecorded: func(ctx context.Context, guildID uint64) {
+				event := server.Event{Topic: github.TopicProblems, Bot: tools.Bot, GuildID: guildID}
+				if err := srv.Notifier().Publish(ctx, event); err != nil {
+					logger.Error("cannot announce a connection problem", "guild", guildID, "error", err)
+				}
+			},
+		})
+		relayServer = &http.Server{
+			Handler:           in.Handler(),
+			ReadHeaderTimeout: 10 * time.Second,
+			ReadTimeout:       time.Minute,
+			WriteTimeout:      time.Minute,
+			IdleTimeout:       2 * time.Minute,
+			MaxHeaderBytes:    64 << 10,
+			ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
+		}
+	}
 	logger.Info("listening", "addr", lis.Addr().String(), "version", version, "bots", bots)
+	if relayLis != nil {
+		logger.Info("relay listening", "addr", relayLis.Addr().String(), "workers", cfg.Workers)
+	}
 	if len(bots) == 0 {
 		logger.Warn("no bot is configured, every call will be rejected")
 	}
@@ -102,13 +147,25 @@ func serve(ctx context.Context, getenv func(string) string, stderr io.Writer) er
 		runJobs(jobCtx, logger, pool, srv, bots, now)
 	}()
 
-	serveErr := make(chan error, 1)
+	relayCtx, stopRelay := context.WithCancel(ctx)
+	defer stopRelay()
+	relayDone := make(chan struct{})
+	serveErr := make(chan error, 2)
+	if in != nil {
+		go func() {
+			defer close(relayDone)
+			in.Run(relayCtx)
+		}()
+		go func() { serveErr <- relayServer.Serve(relayLis) }()
+	} else {
+		close(relayDone)
+	}
 	go func() { serveErr <- srv.Serve(lis) }()
 
 	var result error
 	select {
 	case err := <-serveErr:
-		if !errors.Is(err, grpc.ErrServerStopped) {
+		if !errors.Is(err, grpc.ErrServerStopped) && !errors.Is(err, http.ErrServerClosed) {
 			result = err
 		}
 	case <-ctx.Done():
@@ -116,9 +173,25 @@ func serve(ctx context.Context, getenv func(string) string, stderr io.Writer) er
 	stopJobs()
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	if relayServer != nil {
+		_ = relayServer.Shutdown(shutdownCtx)
+	}
+	stopRelay()
 	srv.Shutdown(shutdownCtx)
+	<-relayDone
 	<-jobsDone
 	return result
+}
+
+// openRelayPool opens the relay's own pool, so that GitHub's traffic and the workers cannot use up the hub's
+// connections.
+func openRelayPool(ctx context.Context, cfg config) (*pgxpool.Pool, error) {
+	poolConfig, err := pgxpool.ParseConfig(cfg.DatabaseURL)
+	if err != nil {
+		return nil, errors.New("DATABASE_URL: cannot be parsed")
+	}
+	poolConfig.MaxConns = int32(cfg.Workers + inbound.MaxRequests)
+	return pgxpool.NewWithConfig(ctx, poolConfig)
 }
 
 func cancelledIsClean(ctx context.Context, err error) error {
@@ -126,6 +199,26 @@ func cancelledIsClean(ctx context.Context, err error) error {
 		return nil
 	}
 	return err
+}
+
+func openWithRetry(ctx context.Context, url string) (*pgxpool.Pool, error) {
+	deadline := time.Now().Add(openDeadline)
+	for {
+		attemptCtx, cancel := context.WithTimeout(ctx, openAttemptTimeout)
+		pool, err := store.Open(attemptCtx, url)
+		cancel()
+		if err == nil {
+			return pool, nil
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("open database: %w", err)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("open database: %w", err)
+		case <-time.After(time.Second):
+		}
+	}
 }
 
 func guarded(logger *slog.Logger, job string, f func()) {

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -34,6 +35,17 @@ func (in *Inbound) receive(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if !connectionID.MatchString(id) {
 		http.NotFound(w, r)
+		return
+	}
+	wait := time.NewTimer(queueWait)
+	defer wait.Stop()
+	select {
+	case in.requests <- struct{}{}:
+		defer func() { <-in.requests }()
+	case <-wait.C:
+		http.Error(w, "busy, try again", http.StatusServiceUnavailable)
+		return
+	case <-ctx.Done():
 		return
 	}
 	q := sqlc.New(in.o.Pool)

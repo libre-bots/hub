@@ -173,17 +173,20 @@ func (q *Queries) InsertGitHubDelivery(ctx context.Context, arg InsertGitHubDeli
 	return result.RowsAffected(), nil
 }
 
-const pauseGitHubConnection = `-- name: PauseGitHubConnection :execrows
+const pauseGitHubConnection = `-- name: PauseGitHubConnection :many
 WITH paused AS (
     UPDATE tools_github_connections c SET
         status = 'paused',
-        pause_reason = $1,
+        pause_reason = $1::tools_github_problem_kind,
         updated_at = $2
     WHERE c.id = $3 AND c.webhook_id = $4 AND c.status <> 'paused'
-    RETURNING c.id AS connection_id, c.channel_id
+    RETURNING c.id AS connection_id, c.channel_id, c.guild_id
+), recorded AS (
+    INSERT INTO tools_github_problems (connection_id, channel_id, kind, created_at)
+    SELECT paused.connection_id, paused.channel_id, $1, $2 FROM paused
+    RETURNING connection_id
 )
-INSERT INTO tools_github_problems (connection_id, channel_id, kind, created_at)
-SELECT paused.connection_id, paused.channel_id, $1, $2 FROM paused
+SELECT paused.guild_id FROM paused JOIN recorded ON recorded.connection_id = paused.connection_id
 `
 
 type PauseGitHubConnectionParams struct {
@@ -193,17 +196,29 @@ type PauseGitHubConnectionParams struct {
 	WebhookID    int64
 }
 
-func (q *Queries) PauseGitHubConnection(ctx context.Context, arg PauseGitHubConnectionParams) (int64, error) {
-	result, err := q.db.Exec(ctx, pauseGitHubConnection,
+func (q *Queries) PauseGitHubConnection(ctx context.Context, arg PauseGitHubConnectionParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, pauseGitHubConnection,
 		arg.Kind,
 		arg.Now,
 		arg.ConnectionID,
 		arg.WebhookID,
 	)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var guild_id int64
+		if err := rows.Scan(&guild_id); err != nil {
+			return nil, err
+		}
+		items = append(items, guild_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const queueGitHubMessage = `-- name: QueueGitHubMessage :exec

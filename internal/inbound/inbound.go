@@ -14,12 +14,19 @@ import (
 )
 
 const (
+	// MaxRequests is how many GitHub deliveries are handled at once; each may hold a 25 MiB body.
+	MaxRequests = 4
+
 	defaultDiscordURL = "https://discord.com/api/v10"
 	defaultPoll       = time.Second
 	requestTimeout    = 15 * time.Second
 )
 
+// queueWait is how long a delivery waits for one of the MaxRequests places before it is refused.
+var queueWait = 10 * time.Second
+
 type Options struct {
+	// Pool should allow no more than Workers + MaxRequests connections, so the relay cannot starve the rest of the hub.
 	Pool *pgxpool.Pool
 	// Box opens the webhook tokens and secrets the hub stored.
 	Box *relay.Box
@@ -32,15 +39,18 @@ type Options struct {
 	Client *http.Client
 	// Workers is the number of goroutines that post to Discord; at least 1.
 	Workers int
-	// Poll is how often an idle worker looks for messages queued by another process; 0 means a second.
+	// Poll is how often an idle worker looks for messages that became due; 0 means a second.
 	Poll time.Duration
 	// UserAgent identifies the program to Discord.
 	UserAgent string
+	// ProblemRecorded is called with the guild of a connection that was just paused; nil ignores it.
+	ProblemRecorded func(ctx context.Context, guildID uint64)
 }
 
 type Inbound struct {
-	o    Options
-	wake chan struct{}
+	o        Options
+	wake     chan struct{}
+	requests chan struct{}
 	// pausedUntil holds the end of a global rate limit in Unix nanoseconds.
 	pausedUntil atomic.Int64
 }
@@ -58,8 +68,11 @@ func New(o Options) *Inbound {
 	if o.Poll == 0 {
 		o.Poll = defaultPoll
 	}
+	if o.ProblemRecorded == nil {
+		o.ProblemRecorded = func(context.Context, uint64) {}
+	}
 	o.Workers = max(o.Workers, 1)
-	return &Inbound{o: o, wake: make(chan struct{}, 1)}
+	return &Inbound{o: o, wake: make(chan struct{}, 1), requests: make(chan struct{}, MaxRequests)}
 }
 
 // Handler serves POST /github/{id} for GitHub and GET /healthz for the container's health check.

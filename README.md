@@ -7,8 +7,9 @@ entries (which messages are on a board, their counts and posts), the tools bot's
 privacy operations, in one place. The hub deletes what it stores for a guild 30 days after the bot left it, and writes
 daily figures.
 
-The repository holds a second program, `inbound`. It receives GitHub's webhooks for the tools bot and posts them to
-Discord. It is the only part that is reachable from the internet; see [Inbound](#inbound).
+With `HUB_HTTP_ADDR` set, the hub also receives GitHub's webhooks for the tools bot on an HTTP listener and posts them
+to Discord. That listener is the only part meant to be reachable from the internet; see
+[The GitHub relay](#the-github-relay).
 
 ## Run it
 
@@ -32,8 +33,11 @@ token is public, it uses plaintext and it leaves reflection on. When you work on
 | `HUB_REFLECTION` | `false` | `true` or `false`. Turns gRPC reflection on. |
 | `HUB_TLS_CERT_FILE` | none | Certificate file. Requires `HUB_TLS_KEY_FILE`. |
 | `HUB_TLS_KEY_FILE` | none | Private key file. Requires `HUB_TLS_CERT_FILE`. |
-| `INBOUND_PUBLIC_URL` | none | The public base URL of `inbound`, such as `https://relay.example.org`; the hub hands out `<base>/github/<id>` to GitHub. Required when `HUB_BOT_TOKENS` names the bot `tools`. |
-| `INBOUND_KEY_FILE` | none | Path to a file holding the key that encrypts the GitHub connections' webhook tokens and secrets: 64 hex characters, the same file `inbound` reads. Required when `HUB_BOT_TOKENS` names the bot `tools`. |
+| `HUB_HTTP_ADDR` | none | Address of the HTTP listener for GitHub, such as `:8080`. Unset, the hub has no HTTP listener and posts nothing to Discord. |
+| `INBOUND_PUBLIC_URL` | none | The public base URL of the HTTP listener, such as `https://relay.example.org`; the hub hands out `<base>/github/<id>` to GitHub. Required when `HUB_BOT_TOKENS` names the bot `tools` or `HUB_HTTP_ADDR` is set. |
+| `INBOUND_KEY_FILE` | none | Path to a file holding the key that encrypts the GitHub connections' webhook tokens and secrets: 64 hex characters. Required when `HUB_BOT_TOKENS` names the bot `tools` or `HUB_HTTP_ADDR` is set. |
+| `INBOUND_WORKERS` | `4` | How many messages are posted to Discord at the same time, 1 to 64. |
+| `INBOUND_DISCORD_URL` | `https://discord.com/api/v10` | Another base URL for Discord's API, such as a proxy. It receives the webhook tokens, so use `https` unless it is inside your own network. |
 
 Callers other than the Python client can send the metadata `libre-shards` to label the hub's log records with the
 shards of their process: the ids in ascending order, joined by `,`, then `/` and the shard count, for example `0,1/4`.
@@ -88,9 +92,10 @@ the call then answers "unimplemented"; a method with the right name but other pa
   30-day clean-up), `stats` (with the daily figures) and `info`
 - `internal/starboard`: the starboard bot's services, one folder per service (`config`, `entries`), and its data owner
 - `internal/tools`: the tools bot's services, one folder per service (`github`), its data owner, and in `relay` what
-  the hub and `inbound` share: the filters, the encryption of tokens and secrets
-- `cmd/inbound` and `internal/inbound`: the `inbound` program; `internal/inbound/render` turns GitHub's events into
-  Discord messages, with the English texts of each event family at the top of its file
+  the service and the relay share: the filters, the encryption of tokens and secrets
+- `internal/inbound`: the GitHub relay behind `HUB_HTTP_ADDR`, kept apart so that it could become its own program;
+  `internal/inbound/render` turns GitHub's events into Discord messages, with the English texts of each event family
+  at the top of its file
 - `internal/store`: the database access, its queries and the generated code for them
 - `internal/testkit`: helpers for the tests
 - `migrations`: the database schema
@@ -163,7 +168,8 @@ Discord channel, through a Discord webhook the bot created there.
 - `RotateSecret`: replaces the secret.
 - `DeleteConnection`: deletes a connection and returns it, so that the bot can delete its webhook.
 - `WatchConnectionProblems`: streams the problems of connections on the bot's shards, such as a webhook that was
-  deleted, until the bot confirms each with `ConfirmConnectionProblem`.
+  deleted, until the bot confirms each with `ConfirmConnectionProblem`. New problems come from the relay in the same
+  process.
 
 A new connection waits for GitHub's ping and delivers pushes to the default branch, pull requests opened and closed,
 issues opened and closed, published releases and failed workflow runs. Filters choose the events and their actions,
@@ -172,45 +178,38 @@ branches, repositories, labels and users to ignore.
 The tools bot stores nothing about a person. A guild's data is `github-connections`; deleting it removes the
 connections with their waiting messages and problems.
 
-## Inbound
+## The GitHub relay
 
-`inbound` serves `POST /github/<connection id>` for GitHub and `GET /healthz` for the container. For each delivery it
-checks the signature with the connection's secret, drops a delivery it has seen in the last 24 hours, applies the
-filters, renders a Discord message in English and stores only that message in a queue in Postgres; it never stores
-GitHub's payload. Workers post the queued messages through the Discord webhooks, in order per connection.
-A message Discord rate-limits waits as long as Discord says, one that fails with a server or network error is tried
-again after 5 seconds, then 10, 20 and so on up to 15 minutes, and one that cannot be posted within 24 hours is
-dropped. When Discord no longer knows a webhook, the connection is paused and the tools bot is told.
+With `HUB_HTTP_ADDR` set, the hub serves `POST /github/<connection id>` for GitHub and `GET /healthz` there, and runs
+the workers that post to Discord, in the same process as the gRPC service. For each delivery it checks the signature
+with the connection's secret before it reads the payload as JSON, drops a delivery it has seen in the last 24 hours,
+applies the filters, renders a Discord message in English and stores only that message in a queue in Postgres; it
+never stores GitHub's payload. Workers post the queued messages through the Discord webhooks, in order per
+connection. A message Discord rate-limits waits as long as Discord says, one that fails with a server or network error
+is tried again after 5 seconds, then 10, 20 and so on up to 15 minutes, and one that cannot be posted within 24 hours
+is dropped. When Discord no longer knows a webhook, the connection is paused and the tools bot is told.
 
-| Variable | Default | Rule |
-|---|---|---|
-| `DATABASE_URL` | none | The hub's database. Set this or `DATABASE_URL_FILE`, not both. |
-| `DATABASE_URL_FILE` | none | Path to a file holding the connection string. |
-| `INBOUND_KEY_FILE` | none | Required. The same key file as the hub's. |
-| `INBOUND_LISTEN_ADDR` | `:8080` | Address to listen on, plain HTTP. |
-| `INBOUND_WORKERS` | `4` | How many messages are posted at the same time, 1 to 64. |
-| `INBOUND_DISCORD_URL` | `https://discord.com/api/v10` | Another base URL for Discord's API, such as a proxy. It receives the webhook tokens, so use `https` unless it is inside your own network. |
+The listener cannot take over the hub: a delivery may be at most 25 MiB, GitHub's own limit; at most 4 are handled at
+once and others wait up to 10 seconds before they get 503; headers must arrive within 10 seconds and a whole request
+within a minute; the relay uses its own database pool of `INBOUND_WORKERS` + 4 connections. When the hub stops, the
+listener finishes its requests and each worker the message it is sending.
 
-`inbound` uses the same image as the hub with another entry point, and has the subcommands `serve` (the default),
-`health` and `version`. It runs the database migrations like the hub, so either can start first.
+Put the listener behind a reverse proxy that terminates TLS and forwards only `/github/` to it, and keep `/healthz`
+and the gRPC port off the internet. The proxy must pass request bodies of up to 25 MiB.
 
 ```yaml
 services:
-  inbound:
+  hub:
     image: ghcr.io/libre-bots/hub
-    entrypoint: ["/inbound"]
     environment:
       DATABASE_URL_FILE: /run/secrets/database_url
+      HUB_BOT_TOKENS: tools=<hash>,starboard=<hash>
+      HUB_HTTP_ADDR: ":8080"
+      INBOUND_PUBLIC_URL: https://relay.example.org
       INBOUND_KEY_FILE: /run/secrets/inbound_key
     secrets: [database_url, inbound_key]
-    healthcheck:
-      test: ["CMD", "/inbound", "health"]
     stop_grace_period: 30s
 ```
-
-The hub gets the same `INBOUND_KEY_FILE` and `INBOUND_PUBLIC_URL`. Put `inbound` behind a reverse proxy that
-terminates TLS and forwards only `/github/` to port 8080, and keep `/healthz` and the hub itself off the internet. The
-proxy must pass request bodies of up to 25 MiB, GitHub's own limit for a delivery.
 
 ## Development
 
@@ -224,7 +223,7 @@ mise install
 - `make lint`: `gofmt` (fails on unformatted Go files), `go vet`, `buf lint`, `sqlc diff` and `actionlint`
 - `make test`: run the Go tests (they start Postgres with Docker)
 - `make test-race`: the same with the race detector
-- `make build`: build `bin/hub` and `bin/inbound`
+- `make build`: build `bin/hub`
 - `make python-lint`: ruff and pyright for the Python client
 - `make python-test`: the Python client tests
 - `make e2e`: end-to-end tests against a hub started with `docker compose up --build --wait`
@@ -278,5 +277,7 @@ release candidate. The run publishes the image and the Python package.
 - Leave `HUB_REFLECTION` off.
 - Run one hub process per database. Bots learn of changed settings from the process they are connected to, and a
   second process would not pass them on.
+- Migrations take a lock in Postgres, so an old and a new hub that start together during a rolling update do not
+  migrate at the same time.
 - A hub does not start against a database with a migration it does not know: a newer hub has changed the schema. To
   go back to that older version, restore the database as it was before the update.

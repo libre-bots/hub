@@ -15,7 +15,7 @@ GRPC_VERSION: str
 class GitHubServiceStub:
     """The tools bot's GitHub connections: each relays the webhooks of one GitHub repository or organisation into a
     Discord channel through a Discord webhook the bot created there. GitHub sends to the connection's url, which the
-    inbound program serves. Only the bot named tools in HUB_BOT_TOKENS may call it; others get PERMISSION_DENIED.
+    hub serves on its HTTP listener. Only the bot named tools in HUB_BOT_TOKENS may call it; others get PERMISSION_DENIED.
     """
 
     def __init__(self, channel: _aio.Channel) -> None: ...
@@ -30,14 +30,14 @@ class GitHubServiceStub:
     DeleteConnection: _aio.UnaryUnaryMultiCallable[_github_pb2.DeleteConnectionRequest, _github_pb2.DeleteConnectionResponse]
     """Deletes the connection with its waiting messages and problems, and returns it so that the bot can delete its webhook. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection."""
     WatchConnectionProblems: _aio.UnaryStreamMultiCallable[_github_pb2.WatchConnectionProblemsRequest, _github_pb2.WatchConnectionProblemsResponse]
-    """Sends every unconfirmed problem of connections in guilds on the shards that the bot is in, then snapshot_done, then each new problem within a few seconds of its arrival. A problem comes again on every new stream until the bot confirms it with ConfirmConnectionProblem. The stream ends with UNAVAILABLE when the hub shuts down; the bot then reconnects."""
+    """Sends every unconfirmed problem of connections in guilds on the shards that the bot is in, then snapshot_done, then each new problem as it arrives. A problem comes again on every new stream until the bot confirms it with ConfirmConnectionProblem. The stream ends with UNAVAILABLE when the hub shuts down; the bot then reconnects."""
     ConfirmConnectionProblem: _aio.UnaryUnaryMultiCallable[_github_pb2.ConfirmConnectionProblemRequest, _github_pb2.ConfirmConnectionProblemResponse]
     """Removes a problem the bot has dealt with; it succeeds when the problem is not listed."""
 
 class GitHubServiceServicer(metaclass=_abc_1.ABCMeta):
     """The tools bot's GitHub connections: each relays the webhooks of one GitHub repository or organisation into a
     Discord channel through a Discord webhook the bot created there. GitHub sends to the connection's url, which the
-    inbound program serves. Only the bot named tools in HUB_BOT_TOKENS may call it; others get PERMISSION_DENIED.
+    hub serves on its HTTP listener. Only the bot named tools in HUB_BOT_TOKENS may call it; others get PERMISSION_DENIED.
     """
 
     @_abc_1.abstractmethod
@@ -86,7 +86,7 @@ class GitHubServiceServicer(metaclass=_abc_1.ABCMeta):
         request: _github_pb2.WatchConnectionProblemsRequest,
         context: _aio.ServicerContext[_github_pb2.WatchConnectionProblemsRequest, _abc.AsyncIterator[_github_pb2.WatchConnectionProblemsResponse]],
     ) -> _abc.AsyncIterator[_github_pb2.WatchConnectionProblemsResponse]:
-        """Sends every unconfirmed problem of connections in guilds on the shards that the bot is in, then snapshot_done, then each new problem within a few seconds of its arrival. A problem comes again on every new stream until the bot confirms it with ConfirmConnectionProblem. The stream ends with UNAVAILABLE when the hub shuts down; the bot then reconnects."""
+        """Sends every unconfirmed problem of connections in guilds on the shards that the bot is in, then snapshot_done, then each new problem as it arrives. A problem comes again on every new stream until the bot confirms it with ConfirmConnectionProblem. The stream ends with UNAVAILABLE when the hub shuts down; the bot then reconnects."""
 
     @_abc_1.abstractmethod
     def ConfirmConnectionProblem(

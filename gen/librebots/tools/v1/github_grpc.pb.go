@@ -34,7 +34,7 @@ const (
 //
 // The tools bot's GitHub connections: each relays the webhooks of one GitHub repository or organisation into a
 // Discord channel through a Discord webhook the bot created there. GitHub sends to the connection's url, which the
-// inbound program serves. Only the bot named tools in HUB_BOT_TOKENS may call it; others get PERMISSION_DENIED.
+// hub serves on its HTTP listener. Only the bot named tools in HUB_BOT_TOKENS may call it; others get PERMISSION_DENIED.
 type GitHubServiceClient interface {
 	// Creates a connection with the default filters, waiting for GitHub's ping, and returns it with its secret; the secret is returned only here and by RotateSecret. INVALID_ARGUMENT with REASON_INVALID_ID for an invalid guild, channel or webhook id, REASON_INVALID_WEBHOOK for an invalid webhook token. NOT_FOUND with REASON_GUILD_NOT_REGISTERED for a guild that is unknown or has left.
 	CreateConnection(ctx context.Context, in *CreateConnectionRequest, opts ...grpc.CallOption) (*CreateConnectionResponse, error)
@@ -46,7 +46,7 @@ type GitHubServiceClient interface {
 	RotateSecret(ctx context.Context, in *RotateSecretRequest, opts ...grpc.CallOption) (*RotateSecretResponse, error)
 	// Deletes the connection with its waiting messages and problems, and returns it so that the bot can delete its webhook. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection.
 	DeleteConnection(ctx context.Context, in *DeleteConnectionRequest, opts ...grpc.CallOption) (*DeleteConnectionResponse, error)
-	// Sends every unconfirmed problem of connections in guilds on the shards that the bot is in, then snapshot_done, then each new problem within a few seconds of its arrival. A problem comes again on every new stream until the bot confirms it with ConfirmConnectionProblem. The stream ends with UNAVAILABLE when the hub shuts down; the bot then reconnects.
+	// Sends every unconfirmed problem of connections in guilds on the shards that the bot is in, then snapshot_done, then each new problem as it arrives. A problem comes again on every new stream until the bot confirms it with ConfirmConnectionProblem. The stream ends with UNAVAILABLE when the hub shuts down; the bot then reconnects.
 	WatchConnectionProblems(ctx context.Context, in *WatchConnectionProblemsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchConnectionProblemsResponse], error)
 	// Removes a problem the bot has dealt with; it succeeds when the problem is not listed.
 	ConfirmConnectionProblem(ctx context.Context, in *ConfirmConnectionProblemRequest, opts ...grpc.CallOption) (*ConfirmConnectionProblemResponse, error)
@@ -145,7 +145,7 @@ func (c *gitHubServiceClient) ConfirmConnectionProblem(ctx context.Context, in *
 //
 // The tools bot's GitHub connections: each relays the webhooks of one GitHub repository or organisation into a
 // Discord channel through a Discord webhook the bot created there. GitHub sends to the connection's url, which the
-// inbound program serves. Only the bot named tools in HUB_BOT_TOKENS may call it; others get PERMISSION_DENIED.
+// hub serves on its HTTP listener. Only the bot named tools in HUB_BOT_TOKENS may call it; others get PERMISSION_DENIED.
 type GitHubServiceServer interface {
 	// Creates a connection with the default filters, waiting for GitHub's ping, and returns it with its secret; the secret is returned only here and by RotateSecret. INVALID_ARGUMENT with REASON_INVALID_ID for an invalid guild, channel or webhook id, REASON_INVALID_WEBHOOK for an invalid webhook token. NOT_FOUND with REASON_GUILD_NOT_REGISTERED for a guild that is unknown or has left.
 	CreateConnection(context.Context, *CreateConnectionRequest) (*CreateConnectionResponse, error)
@@ -157,7 +157,7 @@ type GitHubServiceServer interface {
 	RotateSecret(context.Context, *RotateSecretRequest) (*RotateSecretResponse, error)
 	// Deletes the connection with its waiting messages and problems, and returns it so that the bot can delete its webhook. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection.
 	DeleteConnection(context.Context, *DeleteConnectionRequest) (*DeleteConnectionResponse, error)
-	// Sends every unconfirmed problem of connections in guilds on the shards that the bot is in, then snapshot_done, then each new problem within a few seconds of its arrival. A problem comes again on every new stream until the bot confirms it with ConfirmConnectionProblem. The stream ends with UNAVAILABLE when the hub shuts down; the bot then reconnects.
+	// Sends every unconfirmed problem of connections in guilds on the shards that the bot is in, then snapshot_done, then each new problem as it arrives. A problem comes again on every new stream until the bot confirms it with ConfirmConnectionProblem. The stream ends with UNAVAILABLE when the hub shuts down; the bot then reconnects.
 	WatchConnectionProblems(*WatchConnectionProblemsRequest, grpc.ServerStreamingServer[WatchConnectionProblemsResponse]) error
 	// Removes a problem the bot has dealt with; it succeeds when the problem is not listed.
 	ConfirmConnectionProblem(context.Context, *ConfirmConnectionProblemRequest) (*ConfirmConnectionProblemResponse, error)

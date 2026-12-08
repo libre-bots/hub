@@ -28,7 +28,7 @@ if _version_not_supported:
 class GitHubServiceStub:
     """The tools bot's GitHub connections: each relays the webhooks of one GitHub repository or organisation into a
     Discord channel through a Discord webhook the bot created there. GitHub sends to the connection's url, which the
-    inbound program serves. Only the bot named tools in HUB_BOT_TOKENS may call it; others get PERMISSION_DENIED.
+    hub serves on its HTTP listener. Only the bot named tools in HUB_BOT_TOKENS may call it; others get PERMISSION_DENIED.
     """
 
     def __init__(self, channel):
@@ -77,7 +77,7 @@ class GitHubServiceStub:
 class GitHubServiceServicer:
     """The tools bot's GitHub connections: each relays the webhooks of one GitHub repository or organisation into a
     Discord channel through a Discord webhook the bot created there. GitHub sends to the connection's url, which the
-    inbound program serves. Only the bot named tools in HUB_BOT_TOKENS may call it; others get PERMISSION_DENIED.
+    hub serves on its HTTP listener. Only the bot named tools in HUB_BOT_TOKENS may call it; others get PERMISSION_DENIED.
     """
 
     def CreateConnection(self, request, context):
@@ -116,7 +116,7 @@ class GitHubServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def WatchConnectionProblems(self, request, context):
-        """Sends every unconfirmed problem of connections in guilds on the shards that the bot is in, then snapshot_done, then each new problem within a few seconds of its arrival. A problem comes again on every new stream until the bot confirms it with ConfirmConnectionProblem. The stream ends with UNAVAILABLE when the hub shuts down; the bot then reconnects.
+        """Sends every unconfirmed problem of connections in guilds on the shards that the bot is in, then snapshot_done, then each new problem as it arrives. A problem comes again on every new stream until the bot confirms it with ConfirmConnectionProblem. The stream ends with UNAVAILABLE when the hub shuts down; the bot then reconnects.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -178,7 +178,7 @@ def add_GitHubServiceServicer_to_server(servicer, server):
 class GitHubService:
     """The tools bot's GitHub connections: each relays the webhooks of one GitHub repository or organisation into a
     Discord channel through a Discord webhook the bot created there. GitHub sends to the connection's url, which the
-    inbound program serves. Only the bot named tools in HUB_BOT_TOKENS may call it; others get PERMISSION_DENIED.
+    hub serves on its HTTP listener. Only the bot named tools in HUB_BOT_TOKENS may call it; others get PERMISSION_DENIED.
     """
 
     @staticmethod
