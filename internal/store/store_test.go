@@ -139,3 +139,61 @@ func TestStarboardEnumTypes(t *testing.T) {
 		require.Equal(t, want, got, name)
 	}
 }
+
+func TestToolsGitHubTablesExist(t *testing.T) {
+	ctx := context.Background()
+	pool := testkit.NewPool(t)
+	require.Equal(t, []string{
+		"id", "guild_id", "channel_id", "webhook_id", "webhook_token", "webhook_revision", "secret", "target_kind", "target", "filters",
+		"status", "pause_reason", "created_at", "updated_at", "last_delivery_at",
+	}, columns(t, pool, "tools_github_connections"))
+	require.Equal(t, []string{"connection_id", "delivery_id", "received_at"}, columns(t, pool, "tools_github_deliveries"))
+	require.Equal(t, []string{"id", "connection_id", "message", "attempts", "created_at", "next_attempt_at", "claimed_until"},
+		columns(t, pool, "tools_github_queue"))
+	require.Equal(t, []string{"id", "connection_id", "channel_id", "kind", "created_at"}, columns(t, pool, "tools_github_problems"))
+
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	insert := func(id, extra, values string) error {
+		_, err := pool.Exec(ctx, `
+			INSERT INTO tools_github_connections (id, guild_id, channel_id, webhook_id, webhook_token, secret, filters,
+				created_at, updated_at`+extra+`)
+			VALUES ($1, 1, 2, 3, '\x00', '\x00', '{}', $2, $2`+values+`)`, id, at)
+		return err
+	}
+	require.ErrorContains(t, insert("a", ", status", ", 'paused'"), "SQLSTATE 23514")
+	require.ErrorContains(t, insert("a", ", pause_reason", ", 'webhook_gone'"), "SQLSTATE 23514")
+	require.ErrorContains(t, insert("a", ", target", ", 'x/y'"), "SQLSTATE 23514")
+	require.NoError(t, insert("a", "", ""))
+
+	_, err := pool.Exec(ctx, `INSERT INTO tools_github_queue (connection_id, message, created_at, next_attempt_at) VALUES ('a', '{}', $1, $1)`, at)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `INSERT INTO tools_github_problems (connection_id, channel_id, kind, created_at) VALUES ('a', 2, 'webhook_gone', $1)`, at)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `INSERT INTO tools_github_deliveries (connection_id, delivery_id, received_at) VALUES ('a', 'd', $1)`, at)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `INSERT INTO tools_github_queue (connection_id, message, created_at, next_attempt_at) VALUES ('b', '{}', $1, $1)`, at)
+	require.ErrorContains(t, err, "SQLSTATE 23503")
+
+	_, err = pool.Exec(ctx, `DELETE FROM tools_github_connections WHERE id = 'a'`)
+	require.NoError(t, err)
+	var left int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM tools_github_queue) + (SELECT count(*) FROM tools_github_problems)
+		+ (SELECT count(*) FROM tools_github_deliveries)`).Scan(&left))
+	require.Zero(t, left)
+}
+
+func TestConcurrentMigrationsWaitForEachOther(t *testing.T) {
+	ctx := context.Background()
+	pool := testkit.NewPool(t)
+	_, err := pool.Exec(ctx, `DROP SCHEMA public CASCADE; CREATE SCHEMA public`)
+	require.NoError(t, err)
+
+	errs := make(chan error, 3)
+	for range 3 {
+		go func() { errs <- store.Migrate(ctx, pool) }()
+	}
+	for range 3 {
+		require.NoError(t, <-errs)
+	}
+	require.NotEmpty(t, columns(t, pool, "tools_github_connections"))
+}

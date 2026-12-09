@@ -8,9 +8,11 @@ import (
 	"log/slog"
 	"maps"
 	"net"
+	"net/http"
 	"os"
 	"runtime/debug"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -20,10 +22,14 @@ import (
 	"github.com/libre-bots/hub/internal/hub"
 	"github.com/libre-bots/hub/internal/hub/privacy"
 	"github.com/libre-bots/hub/internal/hub/stats"
+	"github.com/libre-bots/hub/internal/inbound"
 	"github.com/libre-bots/hub/internal/server"
 	"github.com/libre-bots/hub/internal/starboard"
 	"github.com/libre-bots/hub/internal/starboard/entries"
 	"github.com/libre-bots/hub/internal/store"
+	"github.com/libre-bots/hub/internal/tools"
+	"github.com/libre-bots/hub/internal/tools/github"
+	"github.com/libre-bots/hub/internal/tools/relay"
 )
 
 var (
@@ -44,6 +50,13 @@ func serve(ctx context.Context, getenv func(string) string, stderr io.Writer) er
 		creds, err = credentials.NewServerTLSFromFile(cfg.TLSCertFile, cfg.TLSKeyFile)
 		if err != nil {
 			return fmt.Errorf("load tls certificate: %w", err)
+		}
+	}
+
+	var box *relay.Box
+	if cfg.Key != nil {
+		if box, err = relay.NewBox(cfg.Key); err != nil {
+			return fmt.Errorf("HUB_ENCRYPTION_KEY_FILE: %w", err)
 		}
 	}
 
@@ -73,12 +86,56 @@ func serve(ctx context.Context, getenv func(string) string, stderr io.Writer) er
 
 	hub.Register(srv)
 	starboard.Register(srv)
+	tools.Register(srv, github.Options{PublicURL: cfg.PublicURL, Box: box})
 
 	lis, err := listen("tcp", cfg.ListenAddr)
 	if err != nil {
 		return err
 	}
+	var relayServer *http.Server
+	var relayLis net.Listener
+	var in *inbound.Inbound
+	if cfg.HTTPAddr != "" {
+		if relayLis, err = listen("tcp", cfg.HTTPAddr); err != nil {
+			_ = lis.Close()
+			return err
+		}
+		relayPool, err := openRelayPool(ctx, cfg)
+		if err != nil {
+			_ = lis.Close()
+			_ = relayLis.Close()
+			return err
+		}
+		defer relayPool.Close()
+		in = inbound.New(inbound.Options{
+			Pool:       relayPool,
+			Box:        box,
+			Now:        now,
+			Logger:     logger,
+			DiscordURL: cfg.DiscordURL,
+			Workers:    cfg.Workers,
+			UserAgent:  "DiscordBot (https://github.com/libre-bots/hub, " + version + ")",
+			ProblemRecorded: func(ctx context.Context, guildID uint64) {
+				event := server.Event{Topic: github.TopicProblems, Bot: tools.Bot, GuildID: guildID}
+				if err := srv.Notifier().Publish(ctx, event); err != nil {
+					logger.Error("cannot announce a connection problem", "guild", guildID, "error", err)
+				}
+			},
+		})
+		relayServer = &http.Server{
+			Handler:           in.Handler(),
+			ReadHeaderTimeout: 10 * time.Second,
+			ReadTimeout:       time.Minute,
+			WriteTimeout:      time.Minute,
+			IdleTimeout:       2 * time.Minute,
+			MaxHeaderBytes:    64 << 10,
+			ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
+		}
+	}
 	logger.Info("listening", "addr", lis.Addr().String(), "version", version, "bots", bots)
+	if relayLis != nil {
+		logger.Info("relay listening", "addr", relayLis.Addr().String(), "workers", cfg.Workers)
+	}
 	if len(bots) == 0 {
 		logger.Warn("no bot is configured, every call will be rejected")
 	}
@@ -88,16 +145,31 @@ func serve(ctx context.Context, getenv func(string) string, stderr io.Writer) er
 	jobsDone := make(chan struct{})
 	go func() {
 		defer close(jobsDone)
-		runJobs(jobCtx, logger, pool, srv, bots, now)
+		var wg sync.WaitGroup
+		wg.Go(func() { runJobs(jobCtx, logger, pool, srv, bots, now) })
+		wg.Go(func() { runRelaySweep(jobCtx, logger, pool, now) })
+		wg.Wait()
 	}()
 
-	serveErr := make(chan error, 1)
+	relayCtx, stopRelay := context.WithCancel(ctx)
+	defer stopRelay()
+	relayDone := make(chan struct{})
+	serveErr := make(chan error, 2)
+	if in != nil {
+		go func() {
+			defer close(relayDone)
+			in.Run(relayCtx)
+		}()
+		go func() { serveErr <- relayServer.Serve(relayLis) }()
+	} else {
+		close(relayDone)
+	}
 	go func() { serveErr <- srv.Serve(lis) }()
 
 	var result error
 	select {
 	case err := <-serveErr:
-		if !errors.Is(err, grpc.ErrServerStopped) {
+		if !errors.Is(err, grpc.ErrServerStopped) && !errors.Is(err, http.ErrServerClosed) {
 			result = err
 		}
 	case <-ctx.Done():
@@ -105,9 +177,27 @@ func serve(ctx context.Context, getenv func(string) string, stderr io.Writer) er
 	stopJobs()
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	if relayServer != nil {
+		if err := relayServer.Shutdown(shutdownCtx); err != nil {
+			_ = relayServer.Close()
+		}
+	}
+	stopRelay()
 	srv.Shutdown(shutdownCtx)
+	<-relayDone
 	<-jobsDone
 	return result
+}
+
+// openRelayPool opens the relay's own pool, so that GitHub's traffic and the workers cannot use up the hub's
+// connections.
+func openRelayPool(ctx context.Context, cfg config) (*pgxpool.Pool, error) {
+	poolConfig, err := pgxpool.ParseConfig(cfg.DatabaseURL)
+	if err != nil {
+		return nil, errors.New("DATABASE_URL: cannot be parsed")
+	}
+	poolConfig.MaxConns = int32(cfg.Workers + inbound.RequestConnections)
+	return pgxpool.NewWithConfig(ctx, poolConfig)
 }
 
 func cancelledIsClean(ctx context.Context, err error) error {
@@ -144,6 +234,27 @@ func guarded(logger *slog.Logger, job string, f func()) {
 		}
 	}()
 	f()
+}
+
+// runRelaySweep runs even without the HTTP listener, so that queued messages never outlive a day.
+func runRelaySweep(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool, now func() time.Time) {
+	ticker := time.NewTicker(relay.SweepEvery)
+	defer ticker.Stop()
+	for {
+		guarded(logger, "relay sweep", func() {
+			dropped, err := inbound.Sweep(ctx, pool, now())
+			if err != nil && ctx.Err() == nil {
+				logger.Error("relay sweep failed", "error", err)
+			} else if err == nil && dropped > 0 {
+				logger.Warn("dropped relay messages that could not be posted in time", "count", dropped)
+			}
+		})
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
 func runJobs(

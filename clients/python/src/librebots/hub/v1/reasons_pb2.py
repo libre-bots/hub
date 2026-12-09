@@ -24,7 +24,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1elibrebots/hub/v1/reasons.proto\x12\x10librebots.hub.v1*\xfc\x01\n\x06Reason\x12\x16\n\x12REASON_UNSPECIFIED\x10\x00\x12\x15\n\x11REASON_INVALID_ID\x10\x01\x12\x19\n\x15REASON_INVALID_SHARDS\x10\x02\x12\x19\n\x15REASON_INVALID_LOCALE\x10\x03\x12\x1f\n\x1bREASON_GUILD_NOT_REGISTERED\x10\x04\x12\x18\n\x14REASON_INVALID_EMOJI\x10\x05\x12\x1c\n\x18REASON_INVALID_THRESHOLD\x10\x06\x12\x18\n\x14REASON_LIMIT_REACHED\x10\x07\x12\x1a\n\x16REASON_INVALID_SETTING\x10\x08\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1elibrebots/hub/v1/reasons.proto\x12\x10librebots.hub.v1*\xb9\x02\n\x06Reason\x12\x16\n\x12REASON_UNSPECIFIED\x10\x00\x12\x15\n\x11REASON_INVALID_ID\x10\x01\x12\x19\n\x15REASON_INVALID_SHARDS\x10\x02\x12\x19\n\x15REASON_INVALID_LOCALE\x10\x03\x12\x1f\n\x1bREASON_GUILD_NOT_REGISTERED\x10\x04\x12\x18\n\x14REASON_INVALID_EMOJI\x10\x05\x12\x1c\n\x18REASON_INVALID_THRESHOLD\x10\x06\x12\x18\n\x14REASON_LIMIT_REACHED\x10\x07\x12\x1a\n\x16REASON_INVALID_SETTING\x10\x08\x12\x1f\n\x1bREASON_CONNECTION_NOT_FOUND\x10\t\x12\x1a\n\x16REASON_INVALID_WEBHOOK\x10\nb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -32,5 +32,5 @@ _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'librebots.hub.v1.reasons_pb
 if not _descriptor._USE_C_DESCRIPTORS:
   DESCRIPTOR._loaded_options = None
   _globals['_REASON']._serialized_start=53
-  _globals['_REASON']._serialized_end=305
+  _globals['_REASON']._serialized_end=366
 # @@protoc_insertion_point(module_scope)

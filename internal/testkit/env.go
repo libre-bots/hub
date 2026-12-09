@@ -64,7 +64,8 @@ func WithVersion(v string) Option {
 	return func(c *config) { c.version = v }
 }
 
-// New serves bots alpha, beta and starboard with the tokens "alpha-token", "beta-token" and "starboard-token".
+// New serves bots alpha, beta, starboard and tools with the tokens "alpha-token", "beta-token", "starboard-token" and
+// "tools-token".
 func New(t *testing.T, opts ...Option) *Env {
 	t.Helper()
 	var cfg config
@@ -79,6 +80,7 @@ func New(t *testing.T, opts ...Option) *Env {
 			"alpha":     server.HashToken("alpha-token"),
 			"beta":      server.HashToken("beta-token"),
 			"starboard": server.HashToken("starboard-token"),
+			"tools":     server.HashToken("tools-token"),
 		},
 		Reflection: cfg.reflection,
 		Now:        clock.Now,

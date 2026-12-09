@@ -9,11 +9,12 @@ import (
 	"syscall"
 
 	"github.com/libre-bots/hub/internal/server"
+	"github.com/libre-bots/hub/internal/tools/relay"
 )
 
 var version = "dev"
 
-const usage = "usage: hub [serve|token|health|version]"
+const usage = "usage: hub [serve|token|key|health|version]"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -37,6 +38,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		err = serve(ctx, getenv, stderr)
 	case "token":
 		err = printToken(stdout)
+	case "key":
+		fmt.Fprintln(stdout, relay.NewKey())
 	case "health":
 		err = health(ctx, getenv)
 	case "version":

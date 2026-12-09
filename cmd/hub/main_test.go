@@ -5,10 +5,13 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -16,6 +19,8 @@ import (
 	"log/slog"
 	"math/big"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -36,8 +41,11 @@ import (
 
 	hubv1 "github.com/libre-bots/hub/gen/librebots/hub/v1"
 	starboardv1 "github.com/libre-bots/hub/gen/librebots/starboard/v1"
+	toolsv1 "github.com/libre-bots/hub/gen/librebots/tools/v1"
 	"github.com/libre-bots/hub/internal/server"
+	"github.com/libre-bots/hub/internal/store"
 	"github.com/libre-bots/hub/internal/testkit"
+	"github.com/libre-bots/hub/internal/tools/relay"
 )
 
 type failingListener struct {
@@ -150,6 +158,167 @@ func TestServeRegistersTheStarboardService(t *testing.T) {
 	assert.Equal(t, codes.PermissionDenied, status.Code(err))
 }
 
+func TestServeRegistersTheGitHubService(t *testing.T) {
+	keyFile := filepath.Join(t.TempDir(), "key")
+	require.NoError(t, os.WriteFile(keyFile, []byte(relay.NewKey()), 0o600))
+	r := startHub(t, map[string]string{
+		"HUB_BOT_TOKENS":          "tools=" + server.HashToken("tools-token") + ",example=" + server.HashToken("dev-token"),
+		"HUB_PUBLIC_URL":          "https://relay.example.org/",
+		"HUB_ENCRYPTION_KEY_FILE": keyFile,
+	})
+	conn := dial(t, r.addr, insecure.NewCredentials())
+	ctx := metadata.AppendToOutgoingContext(t.Context(), "authorization", "Bearer tools-token")
+	_, err := hubv1.NewGuildServiceClient(conn).GuildJoined(ctx, &hubv1.GuildJoinedRequest{GuildId: 8388608})
+	require.NoError(t, err)
+	client := toolsv1.NewGitHubServiceClient(conn)
+	request := &toolsv1.CreateConnectionRequest{GuildId: 8388608, Webhook: &toolsv1.Webhook{ChannelId: 1, WebhookId: 2, Token: "t"}}
+
+	resp, err := client.CreateConnection(ctx, request)
+	require.NoError(t, err)
+	assert.Equal(t, "https://relay.example.org/github/"+resp.Connection.Id, resp.Connection.Url)
+
+	ctx = metadata.AppendToOutgoingContext(t.Context(), "authorization", "Bearer dev-token")
+	_, err = client.CreateConnection(ctx, request)
+	assert.Equal(t, codes.PermissionDenied, status.Code(err))
+}
+
+func TestServeRelaysGitHubToDiscordAndReportsAGoneWebhook(t *testing.T) {
+	var mu sync.Mutex
+	var posted []string
+	discord := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		defer mu.Unlock()
+		posted = append(posted, r.URL.Path+"?"+r.URL.RawQuery+" "+r.Header.Get("User-Agent")+" "+string(body))
+		if len(posted) > 1 {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(discord.Close)
+	key := relay.NewKey()
+	keyFile := filepath.Join(t.TempDir(), "key")
+	require.NoError(t, os.WriteFile(keyFile, []byte(key), 0o600))
+	httpAddr := freeAddr(t)
+	r := startHub(t, map[string]string{
+		"HUB_BOT_TOKENS":          "tools=" + server.HashToken("tools-token"),
+		"HUB_HTTP_ADDR":           httpAddr,
+		"HUB_PUBLIC_URL":          "http://" + httpAddr,
+		"HUB_ENCRYPTION_KEY_FILE": keyFile,
+		"HUB_DISCORD_API_URL":     discord.URL + "/api/v10",
+	})
+	conn := dial(t, r.addr, insecure.NewCredentials())
+	ctx := metadata.AppendToOutgoingContext(t.Context(), "authorization", "Bearer tools-token")
+	_, err := hubv1.NewGuildServiceClient(conn).GuildJoined(ctx, &hubv1.GuildJoinedRequest{GuildId: 8388608})
+	require.NoError(t, err)
+	client := toolsv1.NewGitHubServiceClient(conn)
+	created, err := client.CreateConnection(ctx, &toolsv1.CreateConnectionRequest{
+		GuildId: 8388608, Webhook: &toolsv1.Webhook{ChannelId: 1, WebhookId: 77, Token: "webhook-token"},
+	})
+	require.NoError(t, err)
+	streamCtx, stopStream := context.WithTimeout(t.Context(), 15*time.Second)
+	defer stopStream()
+	streamCtx = metadata.AppendToOutgoingContext(streamCtx, "authorization", "Bearer tools-token")
+	stream, err := client.WatchConnectionProblems(streamCtx, &toolsv1.WatchConnectionProblemsRequest{
+		Shards: &hubv1.ShardSet{ShardIds: []uint32{0}, ShardCount: 1},
+	})
+	require.NoError(t, err)
+	first, err := stream.Recv()
+	require.NoError(t, err)
+	require.True(t, first.SnapshotDone)
+
+	deliver := func(event, id, fixture string) int {
+		body, err := os.ReadFile("../../internal/inbound/render/testdata/" + fixture + ".json")
+		require.NoError(t, err)
+		mac := hmac.New(sha256.New, []byte(created.Secret))
+		mac.Write(body)
+		req, err := http.NewRequest(http.MethodPost, created.Connection.Url, bytes.NewReader(body))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-GitHub-Event", event)
+		req.Header.Set("X-GitHub-Delivery", id)
+		req.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		_ = resp.Body.Close()
+		return resp.StatusCode
+	}
+	require.Equal(t, http.StatusAccepted, deliver("ping", "d-1", "ping"))
+	require.Eventually(t, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(posted) == 1
+	}, 10*time.Second, 20*time.Millisecond)
+	assert.True(t, strings.HasPrefix(posted[0], "/api/v10/webhooks/77/webhook-token?with_components=true DiscordBot (https://github.com/libre-bots/hub, dev) "), posted[0])
+	assert.Contains(t, posted[0], "Connected to")
+
+	require.Equal(t, http.StatusAccepted, deliver("issues", "d-2", "issues-opened"))
+	problem, err := stream.Recv()
+	require.NoError(t, err)
+	assert.Equal(t, created.Connection.Id, problem.GetProblem().GetConnectionId())
+	assert.Equal(t, toolsv1.ProblemKind_PROBLEM_KIND_WEBHOOK_GONE, problem.GetProblem().GetKind())
+	assert.Equal(t, http.StatusNotFound, deliver("issues", "d-3", "issues-opened"))
+
+	resp, err := http.Get("http://" + httpAddr + "/healthz")
+	require.NoError(t, err)
+	_ = resp.Body.Close()
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+	r.cancel()
+	<-r.done
+	assert.Equal(t, 0, r.code)
+	logs := r.stderr.String()
+	for _, entry := range logEntries(t, r.stderr) {
+		assert.NotEqual(t, "ERROR", entry["level"], entry)
+	}
+	for _, secret := range []string{"webhook-token", created.Secret, key, r.env["DATABASE_URL"]} {
+		assert.NotContains(t, logs, secret)
+	}
+	assert.Contains(t, logs, `"msg":"relay listening"`)
+}
+
+func TestServeWithoutAnHTTPAddressHasNoRelayButSweepsTheQueue(t *testing.T) {
+	url := testkit.DatabaseURL(t)
+	pool, err := pgxpool.New(t.Context(), url)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	require.NoError(t, store.Migrate(t.Context(), pool))
+	old := time.Now().Add(-relay.MaxAge - time.Minute)
+	_, err = pool.Exec(t.Context(), `
+		INSERT INTO tools_github_connections (id, guild_id, channel_id, webhook_id, webhook_token, secret, filters, created_at, updated_at)
+		VALUES ('conn', 1, 2, 3, '\x00', '\x00', '{}', $1, $1)`, old)
+	require.NoError(t, err)
+	_, err = pool.Exec(t.Context(), `
+		INSERT INTO tools_github_queue (connection_id, message, created_at, next_attempt_at) VALUES ('conn', '{}', $1, $1), ('conn', '{}', now(), now())`, old)
+	require.NoError(t, err)
+
+	r := startHub(t, map[string]string{"DATABASE_URL": url})
+	require.Eventually(t, func() bool {
+		var n int
+		err := pool.QueryRow(t.Context(), "SELECT count(*) FROM tools_github_queue").Scan(&n)
+		return err == nil && n == 1
+	}, 10*time.Second, 50*time.Millisecond)
+	r.cancel()
+	<-r.done
+	assert.NotContains(t, r.stderr.String(), "relay listening")
+}
+
+func TestHTTPAddressInUseFails(t *testing.T) {
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = lis.Close() })
+	keyFile := filepath.Join(t.TempDir(), "key")
+	require.NoError(t, os.WriteFile(keyFile, []byte(relay.NewKey()), 0o600))
+	env := map[string]string{
+		"DATABASE_URL": testkit.DatabaseURL(t), "HUB_LISTEN_ADDR": freeAddr(t), "HUB_HTTP_ADDR": lis.Addr().String(),
+		"HUB_PUBLIC_URL": "https://relay.example.org", "HUB_ENCRYPTION_KEY_FILE": keyFile,
+	}
+	var stderr bytes.Buffer
+	assert.Equal(t, 1, run(t.Context(), []string{"serve"}, envOf(env), &bytes.Buffer{}, &stderr))
+	assert.True(t, strings.HasPrefix(stderr.String(), "hub: "))
+}
+
 func TestServeStopsWhenContextEnds(t *testing.T) {
 	r := startHub(t, map[string]string{"HUB_BOT_TOKENS": "example=" + server.HashToken("dev-token")})
 	client := hubv1.NewGuildServiceClient(dial(t, r.addr, insecure.NewCredentials()))
@@ -197,6 +366,15 @@ func TestTokenPrintsTokenAndHash(t *testing.T) {
 	hash, ok := strings.CutPrefix(lines[1], "sha256: ")
 	require.True(t, ok)
 	assert.Equal(t, server.HashToken(token), hash)
+	assert.Empty(t, stderr.String())
+}
+
+func TestKeyPrintsAKey(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	require.Equal(t, 0, run(t.Context(), []string{"key"}, envOf(nil), &stdout, &stderr))
+	key, err := relay.ParseKey(stdout.Bytes())
+	require.NoError(t, err)
+	assert.Len(t, key, relay.KeySize)
 	assert.Empty(t, stderr.String())
 }
 

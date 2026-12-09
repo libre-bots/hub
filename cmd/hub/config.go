@@ -2,8 +2,12 @@ package main
 
 import (
 	"fmt"
+	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
+
+	"github.com/libre-bots/hub/internal/tools/relay"
 )
 
 type config struct {
@@ -13,7 +17,14 @@ type config struct {
 	Reflection  bool
 	TLSCertFile string
 	TLSKeyFile  string
+	PublicURL   string // the relay's public base URL, without a trailing slash
+	Key         []byte // encrypts the GitHub relay's webhook tokens and secrets
+	HTTPAddr    string // empty: no HTTP listener and no relay
+	Workers     int
+	DiscordURL  string
 }
+
+const maxWorkers = 64
 
 var (
 	botName  = regexp.MustCompile(`^[a-z][a-z0-9_]{1,31}$`)
@@ -68,7 +79,53 @@ func loadConfig(getenv func(string) string, readFile func(string) ([]byte, error
 	if cfg.TLSKeyFile != "" && cfg.TLSCertFile == "" {
 		return config{}, fmt.Errorf("HUB_TLS_CERT_FILE: required when HUB_TLS_KEY_FILE is set")
 	}
+
+	if raw := getenv("HUB_PUBLIC_URL"); raw != "" {
+		if cfg.PublicURL, err = parseBaseURL("HUB_PUBLIC_URL", raw, false); err != nil {
+			return config{}, err
+		}
+	}
+	if keyFile := getenv("HUB_ENCRYPTION_KEY_FILE"); keyFile != "" {
+		content, err := readFile(keyFile)
+		if err != nil {
+			return config{}, fmt.Errorf("HUB_ENCRYPTION_KEY_FILE: %w", err)
+		}
+		if cfg.Key, err = relay.ParseKey(content); err != nil {
+			return config{}, fmt.Errorf("HUB_ENCRYPTION_KEY_FILE: %w", err)
+		}
+	}
+	cfg.HTTPAddr = getenv("HUB_HTTP_ADDR")
+	if _, tools := cfg.Bots[relay.Bot]; (tools || cfg.HTTPAddr != "") && (cfg.PublicURL == "" || cfg.Key == nil) {
+		return config{}, fmt.Errorf("HUB_PUBLIC_URL and HUB_ENCRYPTION_KEY_FILE: required when HUB_BOT_TOKENS names the bot %s or HUB_HTTP_ADDR is set", relay.Bot)
+	}
+
+	cfg.Workers = 4
+	if raw := getenv("HUB_RELAY_WORKERS"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > maxWorkers {
+			return config{}, fmt.Errorf("HUB_RELAY_WORKERS: must be a number from 1 to %d", maxWorkers)
+		}
+		cfg.Workers = n
+	}
+	if raw := getenv("HUB_DISCORD_API_URL"); raw != "" {
+		if cfg.DiscordURL, err = parseBaseURL("HUB_DISCORD_API_URL", raw, true); err != nil {
+			return config{}, err
+		}
+	}
 	return cfg, nil
+}
+
+// parseBaseURL refuses a path unless withPath is set: the HTTP listener serves its routes at the root.
+func parseBaseURL(name, raw string, withPath bool) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil ||
+		strings.ContainsAny(raw, "?#") {
+		return "", fmt.Errorf("%s: must be an http or https URL without a query or fragment", name)
+	}
+	if !withPath && strings.Trim(u.Path, "/") != "" {
+		return "", fmt.Errorf("%s: must not have a path; the routes start at the root", name)
+	}
+	return strings.TrimRight(raw, "/"), nil
 }
 
 func parseBots(value string) (map[string]string, error) {
