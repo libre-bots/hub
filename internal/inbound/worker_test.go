@@ -432,6 +432,7 @@ func TestASlowClaimGivesUpAndLeavesTheMessage(t *testing.T) {
 	t.Cleanup(func() { claimTimeout = saved })
 	held, err := small.Acquire(context.Background())
 	require.NoError(t, err)
+	t.Cleanup(held.Release)
 
 	start := time.Now()
 	sent, err := f.in.deliverNext(context.Background())
