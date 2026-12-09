@@ -22,6 +22,10 @@ const (
 	finishWithin = 10 * time.Second
 )
 
+// claimTimeout keeps a slow claim from eating the lease that sending needs; a claim that times out after it committed
+// is free again once its lease ends.
+var claimTimeout = 10 * time.Second
+
 // Run starts the workers and returns once all have stopped after ctx ends; a worker finishes the message it is
 // sending first.
 func (in *Inbound) Run(ctx context.Context) {
@@ -51,7 +55,9 @@ func (in *Inbound) work(ctx context.Context) {
 // deliverNext posts the next due message and reports whether there was one.
 func (in *Inbound) deliverNext(ctx context.Context) (bool, error) {
 	now := in.o.Now()
-	row, err := sqlc.New(in.o.Pool).ClaimGitHubMessage(ctx, sqlc.ClaimGitHubMessageParams{
+	claimCtx, cancelClaim := context.WithTimeout(ctx, claimTimeout)
+	defer cancelClaim()
+	row, err := sqlc.New(in.o.Pool).ClaimGitHubMessage(claimCtx, sqlc.ClaimGitHubMessageParams{
 		Bot:           relay.Bot,
 		Now:           now,
 		ExpiredBefore: now.Add(-relay.MaxAge),

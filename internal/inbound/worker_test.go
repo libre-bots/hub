@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
 	"github.com/libre-bots/hub/internal/store/sqlc"
@@ -133,6 +134,7 @@ func TestAGlobalRateLimitHoldsEveryWorker(t *testing.T) {
 	}
 	f.in.o.Workers = 1
 	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -144,7 +146,11 @@ func TestAGlobalRateLimitHoldsEveryWorker(t *testing.T) {
 		return len(times) >= 2
 	}, 5*time.Second, 10*time.Millisecond)
 	cancel()
-	<-done
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Run did not return")
+	}
 	require.GreaterOrEqual(t, times[1].Sub(times[0]), 350*time.Millisecond)
 }
 
@@ -324,6 +330,7 @@ func TestSeveralWorkersSendEachMessageOnceAndInOrder(t *testing.T) {
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -335,7 +342,11 @@ func TestSeveralWorkersSendEachMessageOnceAndInOrder(t *testing.T) {
 		return left == 0
 	}, 20*time.Second, 20*time.Millisecond)
 	cancel()
-	<-done
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Run did not return")
+	}
 
 	got := map[string][]int{}
 	for _, s := range f.discord.requests() {
@@ -404,4 +415,34 @@ func TestAShorterGlobalRateLimitKeepsTheLongerPause(t *testing.T) {
 
 	require.True(t, f.deliverNext(t))
 	require.Equal(t, later, f.in.pausedUntil.Load())
+}
+
+func TestASlowClaimGivesUpAndLeavesTheMessage(t *testing.T) {
+	f := setup(t)
+	f.connect(t, "conn", 1, relay.DefaultFilters())
+	f.queue(t, "conn", `{"n": 1}`)
+	config := f.pool.Config()
+	config.MaxConns = 1
+	small, err := pgxpool.NewWithConfig(context.Background(), config)
+	require.NoError(t, err)
+	t.Cleanup(small.Close)
+	f.in.o.Pool = small
+	saved := claimTimeout
+	claimTimeout = 100 * time.Millisecond
+	t.Cleanup(func() { claimTimeout = saved })
+	held, err := small.Acquire(context.Background())
+	require.NoError(t, err)
+
+	start := time.Now()
+	sent, err := f.in.deliverNext(context.Background())
+	require.False(t, sent)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.Less(t, time.Since(start), 5*time.Second)
+	var claimed *time.Time
+	require.NoError(t, f.pool.QueryRow(context.Background(), "SELECT claimed_until FROM tools_github_queue").Scan(&claimed))
+	require.Nil(t, claimed)
+
+	held.Release()
+	require.True(t, f.deliverNext(t))
+	require.Empty(t, f.queued(t, "conn"))
 }

@@ -235,6 +235,21 @@ func TestLoad(t *testing.T) {
 			wantErr: "HUB_PUBLIC_URL: must not have a path",
 		},
 		{
+			name:    "public url with an empty query",
+			env:     map[string]string{"DATABASE_URL": "postgres://y", "HUB_PUBLIC_URL": "https://relay.example.org/?"},
+			wantErr: "HUB_PUBLIC_URL: must be an http or https URL without a query or fragment",
+		},
+		{
+			name:    "public url with an empty fragment",
+			env:     map[string]string{"DATABASE_URL": "postgres://y", "HUB_PUBLIC_URL": "https://relay.example.org#"},
+			wantErr: "HUB_PUBLIC_URL: must be an http or https URL without a query or fragment",
+		},
+		{
+			name:    "public url with a fragment",
+			env:     map[string]string{"DATABASE_URL": "postgres://y", "HUB_PUBLIC_URL": "https://relay.example.org/#top"},
+			wantErr: "HUB_PUBLIC_URL",
+		},
+		{
 			name:    "public url with query",
 			env:     map[string]string{"DATABASE_URL": "postgres://y", "HUB_PUBLIC_URL": "https://relay.example.org/?a=b"},
 			wantErr: "HUB_PUBLIC_URL",

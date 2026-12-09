@@ -178,7 +178,9 @@ func serve(ctx context.Context, getenv func(string) string, stderr io.Writer) er
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if relayServer != nil {
-		_ = relayServer.Shutdown(shutdownCtx)
+		if err := relayServer.Shutdown(shutdownCtx); err != nil {
+			_ = relayServer.Close()
+		}
 	}
 	stopRelay()
 	srv.Shutdown(shutdownCtx)

@@ -119,8 +119,8 @@ func loadConfig(getenv func(string) string, readFile func(string) ([]byte, error
 func parseBaseURL(name, raw string, withPath bool) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil ||
-		u.RawQuery != "" || u.Fragment != "" {
-		return "", fmt.Errorf("%s: must be an http or https URL without a query", name)
+		strings.ContainsAny(raw, "?#") {
+		return "", fmt.Errorf("%s: must be an http or https URL without a query or fragment", name)
 	}
 	if !withPath && strings.Trim(u.Path, "/") != "" {
 		return "", fmt.Errorf("%s: must not have a path; the routes start at the root", name)
