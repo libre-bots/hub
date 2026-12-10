@@ -852,9 +852,11 @@ type UpdateConnectionRequest struct {
 	// The new filters; read for the paths under filters.
 	Filters *Filters `protobuf:"bytes,4,opt,name=filters,proto3" json:"filters,omitempty"`
 	// What changes: webhook, filters for all filters, or one of filters.events, filters.branches, filters.repositories, filters.labels and filters.ignored_users.
-	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,5,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,5,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// The channel the bot expects the connection in, before a new webhook moves it; 0 skips the check. When the connection is in another channel, nothing changes and the call fails with FAILED_PRECONDITION and REASON_CONNECTION_CHANGED.
+	ExpectedChannelId uint64 `protobuf:"varint,6,opt,name=expected_channel_id,json=expectedChannelId,proto3" json:"expected_channel_id,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *UpdateConnectionRequest) Reset() {
@@ -922,6 +924,13 @@ func (x *UpdateConnectionRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 	return nil
 }
 
+func (x *UpdateConnectionRequest) GetExpectedChannelId() uint64 {
+	if x != nil {
+		return x.ExpectedChannelId
+	}
+	return 0
+}
+
 // The connection after the change.
 type UpdateConnectionResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -974,9 +983,11 @@ type RotateSecretRequest struct {
 	// The guild of the connection.
 	GuildId uint64 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
 	// The connection whose secret is replaced.
-	ConnectionId  string `protobuf:"bytes,2,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ConnectionId string `protobuf:"bytes,2,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
+	// The channel the bot expects the connection in; 0 skips the check. When the connection is in another channel, nothing changes and the call fails with FAILED_PRECONDITION and REASON_CONNECTION_CHANGED.
+	ExpectedChannelId uint64 `protobuf:"varint,3,opt,name=expected_channel_id,json=expectedChannelId,proto3" json:"expected_channel_id,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *RotateSecretRequest) Reset() {
@@ -1021,6 +1032,13 @@ func (x *RotateSecretRequest) GetConnectionId() string {
 		return x.ConnectionId
 	}
 	return ""
+}
+
+func (x *RotateSecretRequest) GetExpectedChannelId() uint64 {
+	if x != nil {
+		return x.ExpectedChannelId
+	}
+	return 0
 }
 
 // The connection and its new secret; the bot shows the secret to the admin once.
@@ -1084,9 +1102,11 @@ type DeleteConnectionRequest struct {
 	// The guild of the connection.
 	GuildId uint64 `protobuf:"varint,1,opt,name=guild_id,json=guildId,proto3" json:"guild_id,omitempty"`
 	// The connection to delete.
-	ConnectionId  string `protobuf:"bytes,2,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ConnectionId string `protobuf:"bytes,2,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
+	// The channel the bot expects the connection in; 0 skips the check. When the connection is in another channel, nothing changes and the call fails with FAILED_PRECONDITION and REASON_CONNECTION_CHANGED.
+	ExpectedChannelId uint64 `protobuf:"varint,3,opt,name=expected_channel_id,json=expectedChannelId,proto3" json:"expected_channel_id,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *DeleteConnectionRequest) Reset() {
@@ -1131,6 +1151,13 @@ func (x *DeleteConnectionRequest) GetConnectionId() string {
 		return x.ConnectionId
 	}
 	return ""
+}
+
+func (x *DeleteConnectionRequest) GetExpectedChannelId() uint64 {
+	if x != nil {
+		return x.ExpectedChannelId
+	}
+	return 0
 }
 
 // The deleted connection, so that the bot can delete its webhook.
@@ -1434,29 +1461,32 @@ const file_librebots_tools_v1_github_proto_rawDesc = "" +
 	"\x16ListConnectionsRequest\x12\x19\n" +
 	"\bguild_id\x18\x01 \x01(\x04R\aguildId\"[\n" +
 	"\x17ListConnectionsResponse\x12@\n" +
-	"\vconnections\x18\x01 \x03(\v2\x1e.librebots.tools.v1.ConnectionR\vconnections\"\x84\x02\n" +
+	"\vconnections\x18\x01 \x03(\v2\x1e.librebots.tools.v1.ConnectionR\vconnections\"\xb4\x02\n" +
 	"\x17UpdateConnectionRequest\x12\x19\n" +
 	"\bguild_id\x18\x01 \x01(\x04R\aguildId\x12#\n" +
 	"\rconnection_id\x18\x02 \x01(\tR\fconnectionId\x125\n" +
 	"\awebhook\x18\x03 \x01(\v2\x1b.librebots.tools.v1.WebhookR\awebhook\x125\n" +
 	"\afilters\x18\x04 \x01(\v2\x1b.librebots.tools.v1.FiltersR\afilters\x12;\n" +
 	"\vupdate_mask\x18\x05 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
-	"updateMask\"Z\n" +
+	"updateMask\x12.\n" +
+	"\x13expected_channel_id\x18\x06 \x01(\x04R\x11expectedChannelId\"Z\n" +
 	"\x18UpdateConnectionResponse\x12>\n" +
 	"\n" +
 	"connection\x18\x01 \x01(\v2\x1e.librebots.tools.v1.ConnectionR\n" +
-	"connection\"U\n" +
+	"connection\"\x85\x01\n" +
 	"\x13RotateSecretRequest\x12\x19\n" +
 	"\bguild_id\x18\x01 \x01(\x04R\aguildId\x12#\n" +
-	"\rconnection_id\x18\x02 \x01(\tR\fconnectionId\"n\n" +
+	"\rconnection_id\x18\x02 \x01(\tR\fconnectionId\x12.\n" +
+	"\x13expected_channel_id\x18\x03 \x01(\x04R\x11expectedChannelId\"n\n" +
 	"\x14RotateSecretResponse\x12>\n" +
 	"\n" +
 	"connection\x18\x01 \x01(\v2\x1e.librebots.tools.v1.ConnectionR\n" +
 	"connection\x12\x16\n" +
-	"\x06secret\x18\x02 \x01(\tR\x06secret\"Y\n" +
+	"\x06secret\x18\x02 \x01(\tR\x06secret\"\x89\x01\n" +
 	"\x17DeleteConnectionRequest\x12\x19\n" +
 	"\bguild_id\x18\x01 \x01(\x04R\aguildId\x12#\n" +
-	"\rconnection_id\x18\x02 \x01(\tR\fconnectionId\"Z\n" +
+	"\rconnection_id\x18\x02 \x01(\tR\fconnectionId\x12.\n" +
+	"\x13expected_channel_id\x18\x03 \x01(\x04R\x11expectedChannelId\"Z\n" +
 	"\x18DeleteConnectionResponse\x12>\n" +
 	"\n" +
 	"connection\x18\x01 \x01(\v2\x1e.librebots.tools.v1.ConnectionR\n" +

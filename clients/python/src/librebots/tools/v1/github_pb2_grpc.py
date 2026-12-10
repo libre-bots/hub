@@ -95,21 +95,21 @@ class GitHubServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def UpdateConnection(self, request, context):
-        """Changes the webhook, the filters or both, as named in the mask, and returns the connection. A new webhook ends a pause and removes the connection's problems; messages still waiting go to the new channel. INVALID_ARGUMENT with REASON_INVALID_SETTING for a mask that names nothing or an unknown path, or invalid filters (including unsupported events and actions), REASON_INVALID_ID or REASON_INVALID_WEBHOOK for an invalid webhook. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection.
+        """Changes the webhook, the filters or both, as named in the mask, and returns the connection. A new webhook ends a pause and removes the connection's problems; messages still waiting go to the new channel. INVALID_ARGUMENT with REASON_INVALID_SETTING for a mask that names nothing or an unknown path, or invalid filters (including unsupported events and actions), REASON_INVALID_ID or REASON_INVALID_WEBHOOK for an invalid webhook. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection. FAILED_PRECONDITION with REASON_CONNECTION_CHANGED when expected_channel_id is set and the connection is in another channel.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def RotateSecret(self, request, context):
-        """Replaces the connection's secret and returns the new one; GitHub's deliveries signed with the old secret are refused from then on. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection.
+        """Replaces the connection's secret and returns the new one; GitHub's deliveries signed with the old secret are refused from then on. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection. FAILED_PRECONDITION with REASON_CONNECTION_CHANGED when expected_channel_id is set and the connection is in another channel.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def DeleteConnection(self, request, context):
-        """Deletes the connection with its waiting messages and problems, and returns it so that the bot can delete its webhook. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection.
+        """Deletes the connection with its waiting messages and problems, and returns it so that the bot can delete its webhook. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection. FAILED_PRECONDITION with REASON_CONNECTION_CHANGED when expected_channel_id is set and the connection is in another channel.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')

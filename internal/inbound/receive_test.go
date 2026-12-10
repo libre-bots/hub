@@ -51,6 +51,25 @@ func TestPingStoresTheTargetAndQueuesAMessage(t *testing.T) {
 	require.Equal(t, "Octocoders", *c.Target)
 }
 
+func TestAPingWithAForgedNameStoresNothing(t *testing.T) {
+	f := setup(t)
+	f.connect(t, "conn", 1, relay.DefaultFilters())
+	forged := changedPayload(t, "ping", func(p map[string]any) {
+		p["repository"].(map[string]any)["full_name"] = "Octocoders/Hello](https://evil.example)"
+	})
+
+	status, _ := f.deliver(t, "conn", delivery{event: "ping", id: "d-1", body: forged})
+	require.Equal(t, http.StatusBadRequest, status)
+	c := f.connection(t, "conn")
+	require.Equal(t, sqlc.ToolsGithubStatusWaitingForPing, c.Status)
+	require.Nil(t, c.Target)
+	require.Nil(t, c.LastDeliveryAt)
+	require.Empty(t, f.queued(t, "conn"))
+
+	status, _ = f.deliver(t, "conn", delivery{event: "ping", id: "d-1", body: payload(t, "ping")})
+	require.Equal(t, http.StatusAccepted, status)
+}
+
 func TestSignaturesAreChecked(t *testing.T) {
 	f := setup(t)
 	f.connect(t, "conn", 1, relay.DefaultFilters())

@@ -171,9 +171,15 @@ Discord channel, through a Discord webhook the bot created there.
   deleted, until the bot confirms each with `ConfirmConnectionProblem`. New problems come from the relay in the same
   process.
 
+`UpdateConnection`, `RotateSecret` and `DeleteConnection` take `expected_channel_id`, the channel in which the bot
+checked the member's permissions. When the connection has moved to another channel since, they change nothing and fail
+with `FAILED_PRECONDITION` and `REASON_CONNECTION_CHANGED`; 0 skips the check.
+
 A new connection waits for GitHub's ping and delivers pushes to the default branch, pull requests opened and closed,
 issues opened and closed, published releases and failed workflow runs. Filters choose the events and their actions,
-branches, repositories, labels and users to ignore.
+branches, repositories, labels and users to ignore. The hub refuses a ping unless it names a repository as
+`login/repository` or an organisation as `login`, with GitHub's characters and lengths, so a connection's target is
+always a name the tools bot shows.
 
 The tools bot stores nothing about a person. A guild's data is `github-connections`; deleting it removes the
 connections with their waiting messages and problems.
@@ -184,12 +190,14 @@ With `HUB_HTTP_ADDR` set, the hub serves `POST /github/<connection id>` for GitH
 the workers that post to Discord, in the same process as the gRPC service. For each delivery it checks the signature
 with the connection's secret before it reads the payload as JSON, drops a delivery it has seen in the last 23 hours,
 applies the filters, renders a Discord message in English and stores only that message in a queue in Postgres; it
-never stores GitHub's payload. Workers post the queued messages through the Discord webhooks, in order per
-connection. A message Discord rate-limits waits as long as Discord says, one that fails with a server or network error
-is tried again after 5 seconds, then 10, 20 and so on up to 15 minutes, and one that cannot be posted within 23 hours
-is dropped. When Discord no longer knows a webhook, the connection is paused and the tools bot is told. Every 10
-minutes, with or without `HUB_HTTP_ADDR`, the hub deletes what is older than 23 hours, so while the hub runs no
-message stays longer than a day; messages queued when the hub stops stay in Postgres until it runs again.
+never stores GitHub's payload. The links and buttons the hub builds lead only to `https://github.com`; text quoted from
+the delivery, such as an issue's body, can still contain addresses of other sites. Workers post the queued messages
+through the Discord webhooks, in order per connection. A message Discord rate-limits waits as long as Discord says, one
+that fails with a server or network error is tried again after 5 seconds, then 10, 20 and so on up to 15 minutes, and
+one that cannot be posted within 23 hours is dropped. When Discord no longer knows a webhook, the connection is paused
+and the tools bot is told. Every 10 minutes, with or without `HUB_HTTP_ADDR`, the hub deletes what is older than 23
+hours, so while the hub runs no message stays longer than a day; messages queued when the hub stops stay in Postgres
+until it runs again.
 
 The listener cannot take over the hub: at most 32 deliveries are in progress at once and any beyond get 503 at once;
 a delivery may be at most 25 MiB, GitHub's own limit; the payloads being received may hold 100 MiB together, and a

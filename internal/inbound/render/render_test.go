@@ -100,6 +100,76 @@ func TestPingFromAnOrganization(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestPingLinksToTheNameNotToThePayloadsURL(t *testing.T) {
+	payload := changed(t, "ping", func(p map[string]any) {
+		p["repository"].(map[string]any)["html_url"] = "https://evil.example/Octocoders/Hello-World"
+	})
+	p, err := render.ParsePing(payload)
+	require.NoError(t, err)
+	require.Equal(t, "https://github.com/Octocoders/Hello-World", p.URL)
+	require.Equal(t, "https://github.com/Octocoders/Hello-World", show(t, p.Render()).url)
+}
+
+func TestPingWithAnUnusualNameIsRefused(t *testing.T) {
+	for _, name := range []string{
+		"",
+		"Octocoders",
+		"Octocoders/Hello-World/more",
+		"/Hello-World",
+		"Octocoders/",
+		"Octo](https://evil.example)/x",
+		"Octocoders/Hello](https://evil.example)",
+		"Octo coders/Hello-World",
+		"Octocoders/Hello World",
+		"Octocoders/<@123>",
+		"Octo.coders/Hello-World",
+		"Octocoders/Hello-World\n",
+		"Octocoders/.",
+		"Octocoders/..",
+		strings.Repeat("a", 40) + "/Hello-World",
+		"Octocoders/" + strings.Repeat("a", 101),
+	} {
+		payload := changed(t, "ping", func(p map[string]any) { p["repository"].(map[string]any)["full_name"] = name })
+		_, err := render.ParsePing(payload)
+		require.Error(t, err, name)
+	}
+	for _, login := range []string{
+		"",
+		"Octocoders/Hello-World",
+		"Octo](https://evil.example)",
+		"Octo coders",
+		"<@123>",
+		"Octo.coders",
+		strings.Repeat("a", 40),
+	} {
+		payload := changed(t, "ping-with-organization", func(p map[string]any) { p["organization"].(map[string]any)["login"] = login })
+		_, err := render.ParsePing(payload)
+		require.Error(t, err, login)
+	}
+
+	p, err := render.ParsePing(changed(t, "ping", func(p map[string]any) {
+		p["repository"].(map[string]any)["full_name"] = strings.Repeat("a", 39) + "/" + strings.Repeat("b.-_", 25)
+	}))
+	require.NoError(t, err)
+	require.Equal(t, "https://github.com/"+p.Target, p.URL)
+	for _, name := range []string{"Octocoders/.github", "Octocoders/a..b", "Octocoders/.a", "Octocoders/a."} {
+		p, err = render.ParsePing(changed(t, "ping", func(p map[string]any) { p["repository"].(map[string]any)["full_name"] = name }))
+		require.NoError(t, err, name)
+		require.Equal(t, name, p.Target)
+	}
+	p, err = render.ParsePing(changed(t, "ping-with-organization", func(p map[string]any) {
+		p["organization"].(map[string]any)["login"] = strings.Repeat("a_-", 13)
+	}))
+	require.NoError(t, err)
+	require.Equal(t, strings.Repeat("a_-", 13), p.Target)
+
+	_, err = render.ParsePing(changed(t, "ping", func(p map[string]any) {
+		p["hook"].(map[string]any)["type"] = "Organization"
+		p["organization"] = map[string]any{"login": "Octocoders/Hello-World"}
+	}))
+	require.Error(t, err)
+}
+
 func TestPushListsItsCommits(t *testing.T) {
 	e := parse(t, "push", fixture(t, "push-with-new-branch"))
 	require.Equal(t, render.Facts{Branch: "master", DefaultBranch: "master", Repository: "Hello-World", Sender: "Codertocat"}, e.Facts())
@@ -260,12 +330,34 @@ func TestUserTextIsEscapedAndCut(t *testing.T) {
 }
 
 func TestLinksAreOnlyGitHubsHTTPSURLs(t *testing.T) {
-	payload := changed(t, "issues-opened", func(p map[string]any) {
-		p["issue"].(map[string]any)["html_url"] = "javascript:alert(1)"
-	})
+	for _, url := range []string{
+		"javascript:alert(1)",
+		"https://github.com.evil.example/Codertocat/Hello-World/issues/1",
+		"https://evil.example/github.com/Codertocat/Hello-World/issues/1",
+		"https://user@github.com/Codertocat/Hello-World/issues/1",
+		"https://@github.com/Codertocat/Hello-World/issues/1",
+		"https://github.com@evil.example/Codertocat/Hello-World/issues/1",
+		"https://github.com:444/Codertocat/Hello-World/issues/1",
+		"https://github.com:/Codertocat/Hello-World/issues/1",
+		"http://github.com/Codertocat/Hello-World/issues/1",
+		"https://gist.github.com/Codertocat/1",
+		"https:github.com/Codertocat/Hello-World/issues/1",
+		"//github.com/Codertocat/Hello-World/issues/1",
+		"https://github.com/Codertocat/Hello-World/issues/1\t",
+		"https://github.com/Codertocat/Hello-World/issues/(1)",
+		"https://github.com/" + strings.Repeat("a", 494),
+	} {
+		payload := changed(t, "issues-opened", func(p map[string]any) { p["issue"].(map[string]any)["html_url"] = url })
+		s := show(t, parse(t, "issues", payload).Render())
+		require.Empty(t, s.url, url)
+		require.Contains(t, s.texts[0], "opened the issue #1 Spelling", url)
+	}
+
+	url := "https://github.com/" + strings.Repeat("a", 493)
+	payload := changed(t, "issues-opened", func(p map[string]any) { p["issue"].(map[string]any)["html_url"] = url })
 	s := show(t, parse(t, "issues", payload).Render())
-	require.Empty(t, s.url)
-	require.Contains(t, s.texts[0], "opened the issue #1 Spelling")
+	require.Equal(t, url, s.url)
+	require.Contains(t, s.texts[0], "]("+url+")")
 }
 
 func TestMessagesAreJSONForDiscord(t *testing.T) {

@@ -3,6 +3,7 @@ package render
 
 import (
 	"encoding/json"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -162,11 +163,15 @@ func code(s string) string {
 	return "`" + strings.ReplaceAll(cut(s, maxTitle), "`", "'") + "`"
 }
 
-func safeURL(u string) string {
-	if !strings.HasPrefix(u, "https://") || len(u) > maxURL || strings.ContainsAny(u, " ()<>\n") {
+func safeURL(raw string) string {
+	if len(raw) > maxURL || strings.ContainsAny(raw, " ()<>\n") {
 		return ""
 	}
-	return u
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Host != "github.com" || u.User != nil {
+		return ""
+	}
+	return raw
 }
 
 var markdown = strings.NewReplacer(

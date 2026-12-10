@@ -46,3 +46,31 @@ func TestDeleteConnectionTakesItsMessagesAndProblemsAlong(t *testing.T) {
 	_, err = f.c.DeleteConnection(ctx, &toolsv1.DeleteConnectionRequest{GuildId: gid(1), ConnectionId: conn.Id})
 	requireReason(t, err, codes.NotFound, hubv1.Reason_REASON_CONNECTION_NOT_FOUND)
 }
+
+func TestDeleteConnectionChecksTheExpectedChannel(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	conn := f.create(t, gid(1)).Connection
+	other := f.create(t, gid(1)).Connection
+	require.NoError(t, sqlc.New(f.env.Pool).QueueGitHubMessage(ctx, sqlc.QueueGitHubMessageParams{ConnectionID: conn.Id, Message: []byte(`{}`), Now: f.env.Clock.Now()}))
+	before := f.rowJSON(t, conn.Id)
+
+	_, err := f.c.DeleteConnection(ctx, &toolsv1.DeleteConnectionRequest{GuildId: gid(1), ConnectionId: conn.Id, ExpectedChannelId: conn.ChannelId + 1})
+	requireReason(t, err, codes.FailedPrecondition, hubv1.Reason_REASON_CONNECTION_CHANGED)
+	require.Equal(t, before, f.rowJSON(t, conn.Id))
+	require.Equal(t, 1, f.count(t, "tools_github_queue", conn.Id))
+
+	resp, err := f.c.DeleteConnection(ctx, &toolsv1.DeleteConnectionRequest{GuildId: gid(1), ConnectionId: conn.Id, ExpectedChannelId: conn.ChannelId})
+	require.NoError(t, err)
+	require.Equal(t, conn.Id, resp.Connection.Id)
+	require.Zero(t, f.count(t, "tools_github_queue", conn.Id))
+
+	_, err = f.c.DeleteConnection(ctx, &toolsv1.DeleteConnectionRequest{GuildId: gid(1), ConnectionId: conn.Id, ExpectedChannelId: conn.ChannelId})
+	requireReason(t, err, codes.NotFound, hubv1.Reason_REASON_CONNECTION_NOT_FOUND)
+
+	_, err = f.c.DeleteConnection(ctx, &toolsv1.DeleteConnectionRequest{GuildId: gid(1), ConnectionId: other.Id})
+	require.NoError(t, err)
+	listed, err := f.c.ListConnections(ctx, &toolsv1.ListConnectionsRequest{GuildId: gid(1)})
+	require.NoError(t, err)
+	require.Empty(t, listed.Connections)
+}

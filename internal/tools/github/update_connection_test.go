@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
@@ -132,4 +133,47 @@ func TestUpdateConnectionOfAnotherGuildIsNotFound(t *testing.T) {
 		_, err := f.update(ref.guild, ref.id, nil, &toolsv1.Filters{}, "filters.labels")
 		requireReason(t, err, codes.NotFound, hubv1.Reason_REASON_CONNECTION_NOT_FOUND)
 	}
+}
+
+func TestUpdateConnectionChecksTheChannelBeforeTheMove(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	conn := f.create(t, gid(1)).Connection
+	f.pause(t, conn)
+	before := f.rowJSON(t, conn.Id)
+	f.env.Clock.Advance(time.Minute)
+	request := func(expected uint64, w *toolsv1.Webhook) *toolsv1.UpdateConnectionRequest {
+		return &toolsv1.UpdateConnectionRequest{
+			GuildId: gid(1), ConnectionId: conn.Id, Webhook: w, Filters: &toolsv1.Filters{Labels: []string{"bug"}},
+			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"webhook", "filters.labels"}}, ExpectedChannelId: expected,
+		}
+	}
+
+	for _, expected := range []uint64{conn.ChannelId + 1, webhook(2).ChannelId} {
+		_, err := f.c.UpdateConnection(ctx, request(expected, webhook(2)))
+		requireReason(t, err, codes.FailedPrecondition, hubv1.Reason_REASON_CONNECTION_CHANGED)
+		require.Equal(t, before, f.rowJSON(t, conn.Id))
+		require.Equal(t, 1, f.count(t, "tools_github_problems", conn.Id))
+	}
+
+	resp, err := f.c.UpdateConnection(ctx, request(conn.ChannelId, webhook(2)))
+	require.NoError(t, err)
+	require.Equal(t, webhook(2).ChannelId, resp.Connection.ChannelId)
+	require.Equal(t, []string{"bug"}, resp.Connection.Filters.Labels)
+	require.Zero(t, f.count(t, "tools_github_problems", conn.Id))
+
+	moved := f.rowJSON(t, conn.Id)
+	_, err = f.c.UpdateConnection(ctx, request(conn.ChannelId, webhook(3)))
+	requireReason(t, err, codes.FailedPrecondition, hubv1.Reason_REASON_CONNECTION_CHANGED)
+	require.Equal(t, moved, f.rowJSON(t, conn.Id))
+
+	resp, err = f.c.UpdateConnection(ctx, request(0, webhook(3)))
+	require.NoError(t, err)
+	require.Equal(t, webhook(3).ChannelId, resp.Connection.ChannelId)
+
+	_, err = f.c.UpdateConnection(ctx, &toolsv1.UpdateConnectionRequest{
+		GuildId: gid(2), ConnectionId: conn.Id, Filters: &toolsv1.Filters{},
+		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"filters.labels"}}, ExpectedChannelId: webhook(3).ChannelId,
+	})
+	requireReason(t, err, codes.NotFound, hubv1.Reason_REASON_CONNECTION_NOT_FOUND)
 }

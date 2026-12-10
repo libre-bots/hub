@@ -33,6 +33,7 @@ class _ReasonEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_Reason.ValueTy
     REASON_INVALID_SETTING: _Reason.ValueType  # 8
     REASON_CONNECTION_NOT_FOUND: _Reason.ValueType  # 9
     REASON_INVALID_WEBHOOK: _Reason.ValueType  # 10
+    REASON_CONNECTION_CHANGED: _Reason.ValueType  # 11
 
 class Reason(_Reason, metaclass=_ReasonEnumTypeWrapper): ...
 
@@ -47,4 +48,5 @@ REASON_LIMIT_REACHED: Reason.ValueType  # 7
 REASON_INVALID_SETTING: Reason.ValueType  # 8
 REASON_CONNECTION_NOT_FOUND: Reason.ValueType  # 9
 REASON_INVALID_WEBHOOK: Reason.ValueType  # 10
+REASON_CONNECTION_CHANGED: Reason.ValueType  # 11
 Global___Reason: _TypeAlias = Reason  # noqa: Y015

@@ -35,6 +35,7 @@ const (
 	Reason_REASON_INVALID_SETTING      Reason = 8
 	Reason_REASON_CONNECTION_NOT_FOUND Reason = 9
 	Reason_REASON_INVALID_WEBHOOK      Reason = 10
+	Reason_REASON_CONNECTION_CHANGED   Reason = 11
 )
 
 // Enum value maps for Reason.
@@ -51,6 +52,7 @@ var (
 		8:  "REASON_INVALID_SETTING",
 		9:  "REASON_CONNECTION_NOT_FOUND",
 		10: "REASON_INVALID_WEBHOOK",
+		11: "REASON_CONNECTION_CHANGED",
 	}
 	Reason_value = map[string]int32{
 		"REASON_UNSPECIFIED":          0,
@@ -64,6 +66,7 @@ var (
 		"REASON_INVALID_SETTING":      8,
 		"REASON_CONNECTION_NOT_FOUND": 9,
 		"REASON_INVALID_WEBHOOK":      10,
+		"REASON_CONNECTION_CHANGED":   11,
 	}
 )
 
@@ -98,7 +101,7 @@ var File_librebots_hub_v1_reasons_proto protoreflect.FileDescriptor
 
 const file_librebots_hub_v1_reasons_proto_rawDesc = "" +
 	"\n" +
-	"\x1elibrebots/hub/v1/reasons.proto\x12\x10librebots.hub.v1*\xb9\x02\n" +
+	"\x1elibrebots/hub/v1/reasons.proto\x12\x10librebots.hub.v1*\xd8\x02\n" +
 	"\x06Reason\x12\x16\n" +
 	"\x12REASON_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11REASON_INVALID_ID\x10\x01\x12\x19\n" +
@@ -111,7 +114,8 @@ const file_librebots_hub_v1_reasons_proto_rawDesc = "" +
 	"\x16REASON_INVALID_SETTING\x10\b\x12\x1f\n" +
 	"\x1bREASON_CONNECTION_NOT_FOUND\x10\t\x12\x1a\n" +
 	"\x16REASON_INVALID_WEBHOOK\x10\n" +
-	"B\xbc\x01\n" +
+	"\x12\x1d\n" +
+	"\x19REASON_CONNECTION_CHANGED\x10\vB\xbc\x01\n" +
 	"\x14com.librebots.hub.v1B\fReasonsProtoP\x01Z4github.com/libre-bots/hub/gen/librebots/hub/v1;hubv1\xa2\x02\x03LHX\xaa\x02\x10Librebots.Hub.V1\xca\x02\x10Librebots\\Hub\\V1\xe2\x02\x1cLibrebots\\Hub\\V1\\GPBMetadata\xea\x02\x12Librebots::Hub::V1b\x06proto3"
 
 var (
