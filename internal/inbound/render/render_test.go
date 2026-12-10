@@ -100,6 +100,69 @@ func TestPingFromAnOrganization(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestPingLinksToTheNameNotToThePayloadsURL(t *testing.T) {
+	payload := changed(t, "ping", func(p map[string]any) {
+		p["repository"].(map[string]any)["html_url"] = "https://evil.example/Octocoders/Hello-World"
+	})
+	p, err := render.ParsePing(payload)
+	require.NoError(t, err)
+	require.Equal(t, "https://github.com/Octocoders/Hello-World", p.URL)
+	require.Equal(t, "https://github.com/Octocoders/Hello-World", show(t, p.Render()).url)
+}
+
+func TestPingWithAnUnusualNameIsRefused(t *testing.T) {
+	for _, name := range []string{
+		"",
+		"Octocoders",
+		"Octocoders/Hello-World/more",
+		"/Hello-World",
+		"Octocoders/",
+		"Octo](https://evil.example)/x",
+		"Octocoders/Hello](https://evil.example)",
+		"Octo coders/Hello-World",
+		"Octocoders/Hello World",
+		"Octocoders/<@123>",
+		"Octo.coders/Hello-World",
+		"Octocoders/Hello-World\n",
+		strings.Repeat("a", 40) + "/Hello-World",
+		"Octocoders/" + strings.Repeat("a", 101),
+	} {
+		payload := changed(t, "ping", func(p map[string]any) { p["repository"].(map[string]any)["full_name"] = name })
+		_, err := render.ParsePing(payload)
+		require.Error(t, err, name)
+	}
+	for _, login := range []string{
+		"",
+		"Octocoders/Hello-World",
+		"Octo](https://evil.example)",
+		"Octo coders",
+		"<@123>",
+		"Octo.coders",
+		strings.Repeat("a", 40),
+	} {
+		payload := changed(t, "ping-with-organization", func(p map[string]any) { p["organization"].(map[string]any)["login"] = login })
+		_, err := render.ParsePing(payload)
+		require.Error(t, err, login)
+	}
+
+	p, err := render.ParsePing(changed(t, "ping", func(p map[string]any) {
+		p["repository"].(map[string]any)["full_name"] = strings.Repeat("a", 39) + "/" + strings.Repeat("b.-_", 25)
+	}))
+	require.NoError(t, err)
+	require.Equal(t, "https://github.com/"+p.Target, p.URL)
+	p, err = render.ParsePing(changed(t, "ping-with-organization", func(p map[string]any) {
+		p["organization"].(map[string]any)["login"] = strings.Repeat("a_-", 13)
+	}))
+	require.NoError(t, err)
+	require.Equal(t, strings.Repeat("a_-", 13), p.Target)
+
+	_, err = render.ParsePing(changed(t, "ping", func(p map[string]any) {
+		p["hook"].(map[string]any)["type"] = "Organization"
+		p["organization"] = map[string]any{"login": "Octocoders/Hello-World"}
+	}))
+	require.Error(t, err)
+}
+
 func TestPushListsItsCommits(t *testing.T) {
 	e := parse(t, "push", fixture(t, "push-with-new-branch"))
 	require.Equal(t, render.Facts{Branch: "master", DefaultBranch: "master", Repository: "Hello-World", Sender: "Codertocat"}, e.Facts())

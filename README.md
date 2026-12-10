@@ -173,7 +173,9 @@ Discord channel, through a Discord webhook the bot created there.
 
 A new connection waits for GitHub's ping and delivers pushes to the default branch, pull requests opened and closed,
 issues opened and closed, published releases and failed workflow runs. Filters choose the events and their actions,
-branches, repositories, labels and users to ignore.
+branches, repositories, labels and users to ignore. The hub refuses a ping unless it names a repository as
+`login/repository` or an organisation as `login`, with GitHub's characters and lengths, so a connection's target is
+always a name the tools bot shows.
 
 The tools bot stores nothing about a person. A guild's data is `github-connections`; deleting it removes the
 connections with their waiting messages and problems.
