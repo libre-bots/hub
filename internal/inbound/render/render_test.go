@@ -323,12 +323,34 @@ func TestUserTextIsEscapedAndCut(t *testing.T) {
 }
 
 func TestLinksAreOnlyGitHubsHTTPSURLs(t *testing.T) {
-	payload := changed(t, "issues-opened", func(p map[string]any) {
-		p["issue"].(map[string]any)["html_url"] = "javascript:alert(1)"
-	})
+	for _, url := range []string{
+		"javascript:alert(1)",
+		"https://github.com.evil.example/Codertocat/Hello-World/issues/1",
+		"https://evil.example/github.com/Codertocat/Hello-World/issues/1",
+		"https://user@github.com/Codertocat/Hello-World/issues/1",
+		"https://@github.com/Codertocat/Hello-World/issues/1",
+		"https://github.com@evil.example/Codertocat/Hello-World/issues/1",
+		"https://github.com:444/Codertocat/Hello-World/issues/1",
+		"https://github.com:/Codertocat/Hello-World/issues/1",
+		"http://github.com/Codertocat/Hello-World/issues/1",
+		"https://gist.github.com/Codertocat/1",
+		"https:github.com/Codertocat/Hello-World/issues/1",
+		"//github.com/Codertocat/Hello-World/issues/1",
+		"https://github.com/Codertocat/Hello-World/issues/1\t",
+		"https://github.com/Codertocat/Hello-World/issues/(1)",
+		"https://github.com/" + strings.Repeat("a", 494),
+	} {
+		payload := changed(t, "issues-opened", func(p map[string]any) { p["issue"].(map[string]any)["html_url"] = url })
+		s := show(t, parse(t, "issues", payload).Render())
+		require.Empty(t, s.url, url)
+		require.Contains(t, s.texts[0], "opened the issue #1 Spelling", url)
+	}
+
+	url := "https://github.com/" + strings.Repeat("a", 493)
+	payload := changed(t, "issues-opened", func(p map[string]any) { p["issue"].(map[string]any)["html_url"] = url })
 	s := show(t, parse(t, "issues", payload).Render())
-	require.Empty(t, s.url)
-	require.Contains(t, s.texts[0], "opened the issue #1 Spelling")
+	require.Equal(t, url, s.url)
+	require.Contains(t, s.texts[0], "]("+url+")")
 }
 
 func TestMessagesAreJSONForDiscord(t *testing.T) {
