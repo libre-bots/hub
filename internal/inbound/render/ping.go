@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 )
 
 const pingText = "Connected to %s. Its events will appear here."
@@ -39,9 +40,11 @@ func ParsePing(payload []byte) (Ping, error) {
 	if err := json.Unmarshal(payload, &p); err != nil {
 		return Ping{}, err
 	}
+	// . and .. would make the link resolve to another page on github.com.
+	_, repo, _ := strings.Cut(p.Repository.FullName, "/")
 	var ping Ping
 	switch {
-	case p.Hook.Type == "Repository" && repositoryName.MatchString(p.Repository.FullName):
+	case p.Hook.Type == "Repository" && repositoryName.MatchString(p.Repository.FullName) && repo != "." && repo != "..":
 		ping = Ping{Kind: "repository", Target: p.Repository.FullName}
 	case p.Hook.Type == "Organization" && organizationLogin.MatchString(p.Organization.Login):
 		ping = Ping{Kind: "organization", Target: p.Organization.Login}

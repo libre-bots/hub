@@ -124,6 +124,8 @@ func TestPingWithAnUnusualNameIsRefused(t *testing.T) {
 		"Octocoders/<@123>",
 		"Octo.coders/Hello-World",
 		"Octocoders/Hello-World\n",
+		"Octocoders/.",
+		"Octocoders/..",
 		strings.Repeat("a", 40) + "/Hello-World",
 		"Octocoders/" + strings.Repeat("a", 101),
 	} {
@@ -150,6 +152,11 @@ func TestPingWithAnUnusualNameIsRefused(t *testing.T) {
 	}))
 	require.NoError(t, err)
 	require.Equal(t, "https://github.com/"+p.Target, p.URL)
+	for _, name := range []string{"Octocoders/.github", "Octocoders/a..b", "Octocoders/.a", "Octocoders/a."} {
+		p, err = render.ParsePing(changed(t, "ping", func(p map[string]any) { p["repository"].(map[string]any)["full_name"] = name }))
+		require.NoError(t, err, name)
+		require.Equal(t, name, p.Target)
+	}
 	p, err = render.ParsePing(changed(t, "ping-with-organization", func(p map[string]any) {
 		p["organization"].(map[string]any)["login"] = strings.Repeat("a_-", 13)
 	}))
