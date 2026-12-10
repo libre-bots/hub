@@ -437,10 +437,13 @@ class UpdateConnectionRequest(_message.Message):
     WEBHOOK_FIELD_NUMBER: _builtins.int
     FILTERS_FIELD_NUMBER: _builtins.int
     UPDATE_MASK_FIELD_NUMBER: _builtins.int
+    EXPECTED_CHANNEL_ID_FIELD_NUMBER: _builtins.int
     guild_id: _builtins.int
     """The guild of the connection."""
     connection_id: _builtins.str
     """The connection to change."""
+    expected_channel_id: _builtins.int
+    """The channel the bot expects the connection in, before a new webhook moves it; 0 skips the check. When the connection is in another channel, nothing changes and the call fails with FAILED_PRECONDITION and REASON_CONNECTION_CHANGED."""
     @_builtins.property
     def webhook(self) -> Global___Webhook:
         """The new webhook; read when the mask names webhook."""
@@ -461,10 +464,11 @@ class UpdateConnectionRequest(_message.Message):
         webhook: Global___Webhook | None = ...,
         filters: Global___Filters | None = ...,
         update_mask: _field_mask_pb2.FieldMask | None = ...,
+        expected_channel_id: _builtins.int = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["filters", b"filters", "update_mask", b"update_mask", "webhook", b"webhook"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["connection_id", b"connection_id", "filters", b"filters", "guild_id", b"guild_id", "update_mask", b"update_mask", "webhook", b"webhook"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["connection_id", b"connection_id", "expected_channel_id", b"expected_channel_id", "filters", b"filters", "guild_id", b"guild_id", "update_mask", b"update_mask", "webhook", b"webhook"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -502,19 +506,23 @@ class RotateSecretRequest(_message.Message):
 
     GUILD_ID_FIELD_NUMBER: _builtins.int
     CONNECTION_ID_FIELD_NUMBER: _builtins.int
+    EXPECTED_CHANNEL_ID_FIELD_NUMBER: _builtins.int
     guild_id: _builtins.int
     """The guild of the connection."""
     connection_id: _builtins.str
     """The connection whose secret is replaced."""
+    expected_channel_id: _builtins.int
+    """The channel the bot expects the connection in; 0 skips the check. When the connection is in another channel, nothing changes and the call fails with FAILED_PRECONDITION and REASON_CONNECTION_CHANGED."""
     def __init__(
         self,
         *,
         guild_id: _builtins.int = ...,
         connection_id: _builtins.str = ...,
+        expected_channel_id: _builtins.int = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["connection_id", b"connection_id", "guild_id", b"guild_id"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["connection_id", b"connection_id", "expected_channel_id", b"expected_channel_id", "guild_id", b"guild_id"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -556,19 +564,23 @@ class DeleteConnectionRequest(_message.Message):
 
     GUILD_ID_FIELD_NUMBER: _builtins.int
     CONNECTION_ID_FIELD_NUMBER: _builtins.int
+    EXPECTED_CHANNEL_ID_FIELD_NUMBER: _builtins.int
     guild_id: _builtins.int
     """The guild of the connection."""
     connection_id: _builtins.str
     """The connection to delete."""
+    expected_channel_id: _builtins.int
+    """The channel the bot expects the connection in; 0 skips the check. When the connection is in another channel, nothing changes and the call fails with FAILED_PRECONDITION and REASON_CONNECTION_CHANGED."""
     def __init__(
         self,
         *,
         guild_id: _builtins.int = ...,
         connection_id: _builtins.str = ...,
+        expected_channel_id: _builtins.int = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["connection_id", b"connection_id", "guild_id", b"guild_id"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["connection_id", b"connection_id", "expected_channel_id", b"expected_channel_id", "guild_id", b"guild_id"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

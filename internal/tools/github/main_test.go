@@ -76,6 +76,14 @@ func (f fixture) stored(t *testing.T, id string) sqlc.ToolsGithubConnection {
 	return r
 }
 
+func (f fixture) rowJSON(t *testing.T, id string) string {
+	t.Helper()
+	var row string
+	require.NoError(t, f.env.Pool.QueryRow(context.Background(),
+		"SELECT to_jsonb(c)::text FROM tools_github_connections c WHERE id = $1", id).Scan(&row))
+	return row
+}
+
 func (f fixture) pause(t *testing.T, conn *toolsv1.Connection) {
 	t.Helper()
 	var revision int32

@@ -171,6 +171,10 @@ Discord channel, through a Discord webhook the bot created there.
   deleted, until the bot confirms each with `ConfirmConnectionProblem`. New problems come from the relay in the same
   process.
 
+`UpdateConnection`, `RotateSecret` and `DeleteConnection` take `expected_channel_id`, the channel in which the bot
+checked the member's permissions. When the connection has moved to another channel since, they change nothing and fail
+with `FAILED_PRECONDITION` and `REASON_CONNECTION_CHANGED`; 0 skips the check.
+
 A new connection waits for GitHub's ping and delivers pushes to the default branch, pull requests opened and closed,
 issues opened and closed, published releases and failed workflow runs. Filters choose the events and their actions,
 branches, repositories, labels and users to ignore. The hub refuses a ping unless it names a repository as

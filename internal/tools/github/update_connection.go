@@ -69,11 +69,7 @@ func (s *Service) UpdateConnection(ctx context.Context, req *toolsv1.UpdateConne
 	var row sqlc.ToolsGithubConnection
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) (err error) {
 		q := sqlc.New(tx)
-		row, err = q.LockGitHubConnection(ctx, sqlc.LockGitHubConnectionParams{GuildID: int64(req.GuildId), ID: req.ConnectionId})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errConnectionNotFound
-		}
-		if err != nil {
+		if row, err = lockConnection(ctx, q, req.GuildId, req.ConnectionId, req.ExpectedChannelId); err != nil {
 			return err
 		}
 		now := s.now()
@@ -121,10 +117,12 @@ func (s *Service) UpdateConnection(ctx context.Context, req *toolsv1.UpdateConne
 		}
 		return nil
 	})
-	if errors.Is(err, errConnectionNotFound) {
+	switch {
+	case errors.Is(err, errConnectionNotFound):
 		return nil, notFound()
-	}
-	if err != nil {
+	case errors.Is(err, errConnectionChanged):
+		return nil, connectionChanged()
+	case err != nil:
 		return nil, server.Internal("update connection", err)
 	}
 	conn, err := s.connectionOf(row)

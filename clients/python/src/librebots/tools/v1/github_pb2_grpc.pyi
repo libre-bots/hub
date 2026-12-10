@@ -24,11 +24,11 @@ class GitHubServiceStub:
     ListConnections: _aio.UnaryUnaryMultiCallable[_github_pb2.ListConnectionsRequest, _github_pb2.ListConnectionsResponse]
     """Returns the connections of the guild, oldest first; empty when it has none. Changes nothing."""
     UpdateConnection: _aio.UnaryUnaryMultiCallable[_github_pb2.UpdateConnectionRequest, _github_pb2.UpdateConnectionResponse]
-    """Changes the webhook, the filters or both, as named in the mask, and returns the connection. A new webhook ends a pause and removes the connection's problems; messages still waiting go to the new channel. INVALID_ARGUMENT with REASON_INVALID_SETTING for a mask that names nothing or an unknown path, or invalid filters (including unsupported events and actions), REASON_INVALID_ID or REASON_INVALID_WEBHOOK for an invalid webhook. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection."""
+    """Changes the webhook, the filters or both, as named in the mask, and returns the connection. A new webhook ends a pause and removes the connection's problems; messages still waiting go to the new channel. INVALID_ARGUMENT with REASON_INVALID_SETTING for a mask that names nothing or an unknown path, or invalid filters (including unsupported events and actions), REASON_INVALID_ID or REASON_INVALID_WEBHOOK for an invalid webhook. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection. FAILED_PRECONDITION with REASON_CONNECTION_CHANGED when expected_channel_id is set and the connection is in another channel."""
     RotateSecret: _aio.UnaryUnaryMultiCallable[_github_pb2.RotateSecretRequest, _github_pb2.RotateSecretResponse]
-    """Replaces the connection's secret and returns the new one; GitHub's deliveries signed with the old secret are refused from then on. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection."""
+    """Replaces the connection's secret and returns the new one; GitHub's deliveries signed with the old secret are refused from then on. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection. FAILED_PRECONDITION with REASON_CONNECTION_CHANGED when expected_channel_id is set and the connection is in another channel."""
     DeleteConnection: _aio.UnaryUnaryMultiCallable[_github_pb2.DeleteConnectionRequest, _github_pb2.DeleteConnectionResponse]
-    """Deletes the connection with its waiting messages and problems, and returns it so that the bot can delete its webhook. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection."""
+    """Deletes the connection with its waiting messages and problems, and returns it so that the bot can delete its webhook. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection. FAILED_PRECONDITION with REASON_CONNECTION_CHANGED when expected_channel_id is set and the connection is in another channel."""
     WatchConnectionProblems: _aio.UnaryStreamMultiCallable[_github_pb2.WatchConnectionProblemsRequest, _github_pb2.WatchConnectionProblemsResponse]
     """Sends every unconfirmed problem of connections in guilds on the shards that the bot is in, then snapshot_done, then each new problem as it arrives. A problem comes again on every new stream until the bot confirms it with ConfirmConnectionProblem. The stream ends with UNAVAILABLE when the hub shuts down; the bot then reconnects."""
     ConfirmConnectionProblem: _aio.UnaryUnaryMultiCallable[_github_pb2.ConfirmConnectionProblemRequest, _github_pb2.ConfirmConnectionProblemResponse]
@@ -62,7 +62,7 @@ class GitHubServiceServicer(metaclass=_abc_1.ABCMeta):
         request: _github_pb2.UpdateConnectionRequest,
         context: _aio.ServicerContext[_github_pb2.UpdateConnectionRequest, _abc.Awaitable[_github_pb2.UpdateConnectionResponse]],
     ) -> _abc.Awaitable[_github_pb2.UpdateConnectionResponse]:
-        """Changes the webhook, the filters or both, as named in the mask, and returns the connection. A new webhook ends a pause and removes the connection's problems; messages still waiting go to the new channel. INVALID_ARGUMENT with REASON_INVALID_SETTING for a mask that names nothing or an unknown path, or invalid filters (including unsupported events and actions), REASON_INVALID_ID or REASON_INVALID_WEBHOOK for an invalid webhook. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection."""
+        """Changes the webhook, the filters or both, as named in the mask, and returns the connection. A new webhook ends a pause and removes the connection's problems; messages still waiting go to the new channel. INVALID_ARGUMENT with REASON_INVALID_SETTING for a mask that names nothing or an unknown path, or invalid filters (including unsupported events and actions), REASON_INVALID_ID or REASON_INVALID_WEBHOOK for an invalid webhook. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection. FAILED_PRECONDITION with REASON_CONNECTION_CHANGED when expected_channel_id is set and the connection is in another channel."""
 
     @_abc_1.abstractmethod
     def RotateSecret(
@@ -70,7 +70,7 @@ class GitHubServiceServicer(metaclass=_abc_1.ABCMeta):
         request: _github_pb2.RotateSecretRequest,
         context: _aio.ServicerContext[_github_pb2.RotateSecretRequest, _abc.Awaitable[_github_pb2.RotateSecretResponse]],
     ) -> _abc.Awaitable[_github_pb2.RotateSecretResponse]:
-        """Replaces the connection's secret and returns the new one; GitHub's deliveries signed with the old secret are refused from then on. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection."""
+        """Replaces the connection's secret and returns the new one; GitHub's deliveries signed with the old secret are refused from then on. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection. FAILED_PRECONDITION with REASON_CONNECTION_CHANGED when expected_channel_id is set and the connection is in another channel."""
 
     @_abc_1.abstractmethod
     def DeleteConnection(
@@ -78,7 +78,7 @@ class GitHubServiceServicer(metaclass=_abc_1.ABCMeta):
         request: _github_pb2.DeleteConnectionRequest,
         context: _aio.ServicerContext[_github_pb2.DeleteConnectionRequest, _abc.Awaitable[_github_pb2.DeleteConnectionResponse]],
     ) -> _abc.Awaitable[_github_pb2.DeleteConnectionResponse]:
-        """Deletes the connection with its waiting messages and problems, and returns it so that the bot can delete its webhook. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection."""
+        """Deletes the connection with its waiting messages and problems, and returns it so that the bot can delete its webhook. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection. FAILED_PRECONDITION with REASON_CONNECTION_CHANGED when expected_channel_id is set and the connection is in another channel."""
 
     @_abc_1.abstractmethod
     def WatchConnectionProblems(

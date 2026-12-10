@@ -13,6 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -38,6 +39,7 @@ const (
 
 var (
 	errConnectionNotFound = errors.New("connection not found")
+	errConnectionChanged  = errors.New("connection in another channel")
 
 	webhookToken = regexp.MustCompile(`^[A-Za-z0-9_-]{1,100}$`)
 	connectionID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -82,6 +84,10 @@ func notFound() error {
 	return server.Error(codes.NotFound, hubv1.Reason_REASON_CONNECTION_NOT_FOUND, "connection not found")
 }
 
+func connectionChanged() error {
+	return server.Error(codes.FailedPrecondition, hubv1.Reason_REASON_CONNECTION_CHANGED, "connection in another channel")
+}
+
 func (s *Service) requireRegisteredGuild(ctx context.Context, guildID uint64) error {
 	registered, err := sqlc.New(s.pool).IsGuildRegistered(ctx, sqlc.IsGuildRegisteredParams{
 		Bot: server.MustClient(ctx).Bot, GuildID: int64(guildID),
@@ -103,6 +109,18 @@ func validateConnectionRef(guildID uint64, id string) error {
 		return notFound()
 	}
 	return nil
+}
+
+// q must run in a transaction, which holds the lock until it ends.
+func lockConnection(ctx context.Context, q *sqlc.Queries, guildID uint64, id string, expectedChannel uint64) (sqlc.ToolsGithubConnection, error) {
+	row, err := q.LockGitHubConnection(ctx, sqlc.LockGitHubConnectionParams{GuildID: int64(guildID), ID: id})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return row, errConnectionNotFound
+	case err == nil && expectedChannel != 0 && uint64(row.ChannelID) != expectedChannel:
+		return row, errConnectionChanged
+	}
+	return row, err
 }
 
 func validateWebhook(w *toolsv1.Webhook) error {

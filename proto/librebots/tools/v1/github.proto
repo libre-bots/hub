@@ -14,11 +14,11 @@ service GitHubService {
   rpc CreateConnection(CreateConnectionRequest) returns (CreateConnectionResponse);
   // Returns the connections of the guild, oldest first; empty when it has none. Changes nothing.
   rpc ListConnections(ListConnectionsRequest) returns (ListConnectionsResponse);
-  // Changes the webhook, the filters or both, as named in the mask, and returns the connection. A new webhook ends a pause and removes the connection's problems; messages still waiting go to the new channel. INVALID_ARGUMENT with REASON_INVALID_SETTING for a mask that names nothing or an unknown path, or invalid filters (including unsupported events and actions), REASON_INVALID_ID or REASON_INVALID_WEBHOOK for an invalid webhook. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection.
+  // Changes the webhook, the filters or both, as named in the mask, and returns the connection. A new webhook ends a pause and removes the connection's problems; messages still waiting go to the new channel. INVALID_ARGUMENT with REASON_INVALID_SETTING for a mask that names nothing or an unknown path, or invalid filters (including unsupported events and actions), REASON_INVALID_ID or REASON_INVALID_WEBHOOK for an invalid webhook. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection. FAILED_PRECONDITION with REASON_CONNECTION_CHANGED when expected_channel_id is set and the connection is in another channel.
   rpc UpdateConnection(UpdateConnectionRequest) returns (UpdateConnectionResponse);
-  // Replaces the connection's secret and returns the new one; GitHub's deliveries signed with the old secret are refused from then on. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection.
+  // Replaces the connection's secret and returns the new one; GitHub's deliveries signed with the old secret are refused from then on. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection. FAILED_PRECONDITION with REASON_CONNECTION_CHANGED when expected_channel_id is set and the connection is in another channel.
   rpc RotateSecret(RotateSecretRequest) returns (RotateSecretResponse);
-  // Deletes the connection with its waiting messages and problems, and returns it so that the bot can delete its webhook. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection.
+  // Deletes the connection with its waiting messages and problems, and returns it so that the bot can delete its webhook. NOT_FOUND with REASON_CONNECTION_NOT_FOUND when the guild has no such connection. FAILED_PRECONDITION with REASON_CONNECTION_CHANGED when expected_channel_id is set and the connection is in another channel.
   rpc DeleteConnection(DeleteConnectionRequest) returns (DeleteConnectionResponse);
   // Sends every unconfirmed problem of connections in guilds on the shards that the bot is in, then snapshot_done, then each new problem as it arrives. A problem comes again on every new stream until the bot confirms it with ConfirmConnectionProblem. The stream ends with UNAVAILABLE when the hub shuts down; the bot then reconnects.
   rpc WatchConnectionProblems(WatchConnectionProblemsRequest) returns (stream WatchConnectionProblemsResponse);
@@ -174,6 +174,8 @@ message UpdateConnectionRequest {
   Filters filters = 4;
   // What changes: webhook, filters for all filters, or one of filters.events, filters.branches, filters.repositories, filters.labels and filters.ignored_users.
   google.protobuf.FieldMask update_mask = 5;
+  // The channel the bot expects the connection in, before a new webhook moves it; 0 skips the check. When the connection is in another channel, nothing changes and the call fails with FAILED_PRECONDITION and REASON_CONNECTION_CHANGED.
+  uint64 expected_channel_id = 6;
 }
 // The connection after the change.
 message UpdateConnectionResponse {
@@ -187,6 +189,8 @@ message RotateSecretRequest {
   uint64 guild_id = 1;
   // The connection whose secret is replaced.
   string connection_id = 2;
+  // The channel the bot expects the connection in; 0 skips the check. When the connection is in another channel, nothing changes and the call fails with FAILED_PRECONDITION and REASON_CONNECTION_CHANGED.
+  uint64 expected_channel_id = 3;
 }
 // The connection and its new secret; the bot shows the secret to the admin once.
 message RotateSecretResponse {
@@ -202,6 +206,8 @@ message DeleteConnectionRequest {
   uint64 guild_id = 1;
   // The connection to delete.
   string connection_id = 2;
+  // The channel the bot expects the connection in; 0 skips the check. When the connection is in another channel, nothing changes and the call fails with FAILED_PRECONDITION and REASON_CONNECTION_CHANGED.
+  uint64 expected_channel_id = 3;
 }
 // The deleted connection, so that the bot can delete its webhook.
 message DeleteConnectionResponse {
